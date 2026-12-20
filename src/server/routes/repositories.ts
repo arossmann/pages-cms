@@ -52,7 +52,10 @@ router.get(
         login: query.login,
         type: query.type,
         repositorySelection: query.repositorySelection,
-        installationId: Number(query.installationId),
+        installationId: query.installationId
+          ? Number(query.installationId)
+          : undefined,
+        repositorySource: query.repositorySource,
         collaboratorOnly: query.collaboratorOnly === 'true' || undefined,
       },
       keyword: query.keyword,

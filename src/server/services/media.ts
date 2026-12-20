@@ -35,6 +35,7 @@ export type MediaOperationInput = {
   owner: string
   repo: string
   repoId?: string
+  repositorySource?: string
   branch: string
   name: string
   path?: string

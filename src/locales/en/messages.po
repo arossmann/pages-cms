@@ -2025,6 +2025,10 @@ msgid "Could not read the file. Paste the YAML instead."
 msgstr "Could not read the file. Paste the YAML instead."
 
 #: ../features/account/github-reconnect-actions.tsx
+msgid "Could not reconnect Forgejo. Try again."
+msgstr "Could not reconnect Forgejo. Try again."
+
+#: ../features/account/github-reconnect-actions.tsx
 msgid "Could not reconnect GitHub. Try again."
 msgstr "Could not reconnect GitHub. Try again."
 
@@ -2903,6 +2907,10 @@ msgstr "Folder position collection requires a collection; use parent for a fixed
 #: known-errors.ts
 msgid "Folder position must be root, collection, parent or custom"
 msgstr "Folder position must be root, collection, parent or custom"
+
+#: ../features/account/github-reconnect-actions.tsx
+msgid "Forgejo connection is temporarily unavailable."
+msgstr "Forgejo connection is temporarily unavailable."
 
 #: ../features/activity/activity-feed-item.tsx
 #~ msgid "from"
@@ -4321,8 +4329,8 @@ msgid "No shared projects."
 msgstr "No shared projects."
 
 #: ../components/sign-in-form.tsx
-msgid "No sign-in provider is configured. Add GitHub or Google credentials, or an email plugin to this deployment."
-msgstr "No sign-in provider is configured. Add GitHub or Google credentials, or an email plugin to this deployment."
+msgid "No sign-in provider is configured. Add GitHub, Google, or Forgejo credentials, or an email plugin to this deployment."
+msgstr "No sign-in provider is configured. Add GitHub, Google, or Forgejo credentials, or an email plugin to this deployment."
 
 #: ../features/admin/allowlist-table.tsx
 msgid "No sign-in restrictions."
@@ -4650,6 +4658,10 @@ msgstr "Recently visited"
 #: ../features/repository/overview.tsx
 msgid "Recently visited and drafts"
 msgstr "Recently visited and drafts"
+
+#: ../features/account/github-reconnect-actions.tsx
+msgid "Reconnect Forgejo"
+msgstr "Reconnect Forgejo"
 
 #: ../features/account/github-reconnect-actions.tsx
 msgid "Reconnect GitHub"
@@ -5364,6 +5376,10 @@ msgstr "Sign in to continue."
 #: ../components/sign-in-form.tsx
 msgid "Sign in to Pages CMS"
 msgstr "Sign in to Pages CMS"
+
+#: ../components/sign-in-form.tsx
+msgid "Sign in with Forgejo"
+msgstr "Sign in with Forgejo"
 
 #: ../components/sign-in-form.tsx
 #: ../features/dashboard/repository-dashboard.tsx

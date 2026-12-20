@@ -16,6 +16,7 @@ type RepositoryInput = {
   owner: string
   repo: string
   repoId?: string
+  repositorySource?: string
   branch?: string
 }
 
@@ -41,7 +42,12 @@ export async function readRepository(
     throw new AccessDeniedError({ allowed: false, reason: 'permission_denied' })
   const tenant = repositoryTenant(data)
   const target = {
-    repository: { owner: data.owner, repo: data.repo, repoId: data.repoId },
+    repository: {
+      owner: data.owner,
+      repo: data.repo,
+      repoId: data.repoId,
+      repositorySource: data.repositorySource,
+    },
     ...(selectedBranch ? { branch: selectedBranch } : {}),
   }
   return services.access.execute(
@@ -53,6 +59,7 @@ export async function readRepository(
         data.repo,
         selectedBranch,
         data.repoId,
+        ...(data.repositorySource ? [data.repositorySource] : []),
       )
       const configuration = repositoryData.configuration?.object
       if (!configuration) {
@@ -153,6 +160,7 @@ export async function listRepositoryBranches(
         data.repo,
         data.branch,
         data.repoId,
+        ...(data.repositorySource ? [data.repositorySource] : []),
       )
       return api.listBranches(data.owner, data.repo)
     },
@@ -172,10 +180,7 @@ export async function createRepositoryBranch(
         user,
         { ...data, branch: data.source },
       ),
-      tenant: {
-        type: 'repository',
-        id: `${data.owner}/${data.repo}`.toLowerCase(),
-      },
+      tenant: repositoryTenant(data),
       target: {
         repository: data,
         branch: data.branch,

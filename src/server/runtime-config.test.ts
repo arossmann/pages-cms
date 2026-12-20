@@ -112,6 +112,27 @@ describe('parseRuntimeConfiguration', () => {
     })
   })
 
+  it('accepts Forgejo OAuth and webhook configuration', () => {
+    const configuration = parseRuntimeConfiguration({
+      ...base,
+      FORGEJO_BASE_URL: 'https://git.example.com/',
+      FORGEJO_OAUTH_CLIENT_ID: 'forgejo-client-id',
+      FORGEJO_OAUTH_CLIENT_SECRET: 'forgejo-client-secret',
+      FORGEJO_WEBHOOK_SECRET: 'forgejo-webhook-secret',
+    })
+    expect(configuration.forgejo).toEqual({
+      baseUrl: 'https://git.example.com',
+      clientId: 'forgejo-client-id',
+      clientSecret: 'forgejo-client-secret',
+      webhookSecret: 'forgejo-webhook-secret',
+    })
+    expect(configuration.auth.forgejo).toEqual({
+      baseUrl: 'https://git.example.com',
+      clientId: 'forgejo-client-id',
+      clientSecret: 'forgejo-client-secret',
+    })
+  })
+
   it('accepts a remote libSQL URL and auth token', () => {
     expect(
       parseRuntimeConfiguration({
@@ -186,6 +207,8 @@ describe('parseRuntimeConfiguration', () => {
     [{ ...base, GITHUB_APP_CLIENT_ID: 'only-one' }, 'provided together'],
     [{ ...base, GOOGLE_CLIENT_ID: 'only-one' }, 'Google OAuth credentials'],
     [{ ...base, GOOGLE_CLIENT_SECRET: 'only-one' }, 'Google OAuth credentials'],
+    [{ ...base, FORGEJO_BASE_URL: 'not-a-url' }, 'FORGEJO_BASE_URL'],
+    [{ ...base, FORGEJO_OAUTH_CLIENT_ID: 'only-one' }, 'provided together'],
     [{ ...base, GITHUB_APP_ID: '123' }, 'must be provided together'],
     [
       {

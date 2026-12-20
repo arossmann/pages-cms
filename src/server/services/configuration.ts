@@ -3,6 +3,7 @@ import {
   saveConfigurationSource,
 } from '#/server/services/configuration-editor'
 import { resolveRepositoryPrincipal } from '#/server/access/repository-policy'
+import { repositoryTenant } from '#/server/services/context'
 import type { ServiceUser } from '#/server/services/context'
 import type { RequestServices } from '#/server/context'
 import type {
@@ -28,10 +29,7 @@ async function request(
       user,
       data,
     ),
-    tenant: {
-      type: 'repository',
-      id: `${data.owner}/${data.repo}`.toLowerCase(),
-    },
+    tenant: repositoryTenant(data),
     target: { repository: data, branch: data.branch, path: '.pages.yml' },
   }
 }
@@ -89,6 +87,7 @@ export async function readConfigurationHistory(
         data.repo,
         data.branch,
         data.repoId,
+        ...(data.repositorySource ? [data.repositorySource] : []),
       )
       return api.listFileCommits(
         data.owner,

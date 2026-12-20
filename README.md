@@ -32,6 +32,9 @@ The wizard offers four deployment targets:
 - [Vercel](docs/public/self-hosting/vercel.md) (experimental)
 - [Netlify](docs/public/self-hosting/netlify.md) (experimental)
 
+Or run the published container image with [Docker](docs/public/self-hosting/docker.md).
+For a self-hosted Forgejo instance, see the [Forgejo guide](docs/public/self-hosting/forgejo.md).
+
 Follow the [self-hosting guide](docs/public/self-hosting/index.md) to run your instance.
 
 ## Development

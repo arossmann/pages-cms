@@ -13,6 +13,7 @@ import {
 } from '#/server/repository/provider'
 
 import type {
+  RepositoryBinding,
   RepositoryCommitSummary,
   RepositoryDirectoryEntry,
   RepositoryFile,
@@ -1424,5 +1425,5 @@ export function createGitHubApi(
 export type GitHubApi = ReturnType<typeof createGitHubApi>
 export type GitHubApiFactory = (
   token: string,
-  repository?: { id: number; nodeId?: string },
+  repository?: RepositoryBinding,
 ) => GitHubApi

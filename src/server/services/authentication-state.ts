@@ -52,6 +52,7 @@ export async function authenticationState(
     methods: {
       github: Boolean(services.configuration.auth.github),
       google: Boolean(services.configuration.auth.google),
+      ...(services.configuration.auth.forgejo ? { forgejo: true } : {}),
       email: services.authenticationMethods.email,
     },
   }

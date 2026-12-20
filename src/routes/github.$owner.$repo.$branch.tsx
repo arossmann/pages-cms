@@ -16,6 +16,7 @@ import { RepositoryUnavailableError } from '#/features/repository/repository-una
 import {
   canonicalRepositoryHref,
   externalRepositoryId,
+  knownRepositoryIdentity,
   rememberRepositoryIdentity,
 } from '#/lib/repository-identity'
 import { pageTitle } from '#/lib/page-title'
@@ -36,9 +37,25 @@ import { repositoryQueryOptions } from '#/client/queries/repository'
 import { authenticationQueryOptions } from '#/client/queries/session'
 import { checkConfirmedProfile } from '#/features/account/require-profile'
 
+type RepositoryRouteSearch = { repositorySource?: string }
+
 export const Route = createFileRoute('/github/$owner/$repo/$branch')({
+  validateSearch: (search: Record<string, unknown>): RepositoryRouteSearch => ({
+    repositorySource:
+      typeof search.repositorySource === 'string'
+        ? search.repositorySource
+        : undefined,
+  }),
   beforeLoad: async ({ context, location, params }) => {
     const redirectTo = location.href
+    const { repositorySource: requestedSource } =
+      location.search as RepositoryRouteSearch
+    const knownIdentity = knownRepositoryIdentity({
+      ...params,
+      ...(requestedSource ? { repositorySource: requestedSource } : {}),
+    })
+    const repositorySource = requestedSource ?? knownIdentity?.source
+    const repoId = knownIdentity ? String(knownIdentity.id) : undefined
 
     try {
       const [authenticationResult, repositoryResult] = await Promise.allSettled(
@@ -49,6 +66,8 @@ export const Route = createFileRoute('/github/$owner/$repo/$branch')({
               owner: params.owner,
               repo: params.repo,
               branch: params.branch,
+              repoId,
+              repositorySource,
             }),
           ),
         ],
@@ -62,13 +81,19 @@ export const Route = createFileRoute('/github/$owner/$repo/$branch')({
 
       rememberRepositoryIdentity(
         { ...repositoryData.repository, source: repositoryData.source },
-        params,
+        {
+          ...params,
+          ...(repoId ? { repoId } : {}),
+          ...(repositorySource ? { source: repositorySource } : {}),
+        },
       )
       context.queryClient.setQueryData(
         repositoryQueryOptions({
           ...params,
           owner: repositoryData.repository.owner,
           repo: repositoryData.repository.repo,
+          repoId,
+          repositorySource,
         }).queryKey,
         repositoryData,
       )
@@ -81,7 +106,7 @@ export const Route = createFileRoute('/github/$owner/$repo/$branch')({
 
       if (repositoryData.branch && repositoryData.branch !== params.branch)
         throw redirect({
-          href: `/github/${encodeURIComponent(params.owner)}/${encodeURIComponent(params.repo)}/${encodeURIComponent(repositoryData.branch)}`,
+          href: `/github/${encodeURIComponent(params.owner)}/${encodeURIComponent(params.repo)}/${encodeURIComponent(repositoryData.branch)}${repositorySource ? `?repositorySource=${encodeURIComponent(repositorySource)}` : ''}`,
         })
 
       if (!authentication.user) {
@@ -91,6 +116,7 @@ export const Route = createFileRoute('/github/$owner/$repo/$branch')({
         repositoryIdentity: {
           repoId: externalRepositoryId(repositoryData.repository.id),
           source: repositoryData.source,
+          repositorySource: repositoryData.source,
         },
       }
     } catch (error) {
@@ -130,11 +156,18 @@ export const Route = createFileRoute('/github/$owner/$repo/$branch')({
 
 function RepositoryBranch() {
   const params = Route.useParams()
+  const { repositorySource: requestedSource } = Route.useSearch()
+  const knownIdentity = knownRepositoryIdentity({
+    ...params,
+    ...(requestedSource ? { repositorySource: requestedSource } : {}),
+  })
+  const repositorySource = requestedSource ?? knownIdentity?.source
+  const repoId = knownIdentity ? String(knownIdentity.id) : undefined
   const redirectTo = useRouterState({
     select: (state) => state.location.href,
   })
   const { data: repositoryData } = useSuspenseQuery(
-    repositoryQueryOptions(params),
+    repositoryQueryOptions({ ...params, repoId, repositorySource }),
   )
   const { data: authentication } = useSuspenseQuery(
     authenticationQueryOptions(),

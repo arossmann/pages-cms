@@ -5,6 +5,11 @@ import {
   GITHUB_REFRESH_FAILED,
   GitHubCredentialError,
 } from '#/shared/github-auth-error'
+import {
+  FORGEJO_RECONNECT_REQUIRED,
+  FORGEJO_REFRESH_FAILED,
+  ForgejoCredentialError,
+} from '#/shared/forgejo-auth-error'
 
 export class ApiUnavailableError extends Error {}
 export class ApiNotFoundError extends Error {}
@@ -91,10 +96,20 @@ export async function readApi<T>(url: string, init?: RequestInit): Promise<T> {
       typeof body === 'object' &&
       body !== null &&
       'code' in body &&
-      ((response.status === 403 && body.code === GITHUB_RECONNECT_REQUIRED) ||
-        (response.status === 503 && body.code === GITHUB_REFRESH_FAILED))
-    )
+      ((response.status === 403 &&
+        (body.code === GITHUB_RECONNECT_REQUIRED ||
+          body.code === FORGEJO_RECONNECT_REQUIRED)) ||
+        (response.status === 503 &&
+          (body.code === GITHUB_REFRESH_FAILED ||
+            body.code === FORGEJO_REFRESH_FAILED)))
+    ) {
+      if (
+        body.code === FORGEJO_RECONNECT_REQUIRED ||
+        body.code === FORGEJO_REFRESH_FAILED
+      )
+        throw new ForgejoCredentialError(body.code)
       throw new GitHubCredentialError(body.code)
+    }
     if (response.status === 403) {
       const error = Object.assign(new Error('Access denied'), body)
       error.name = 'AccessDeniedError'

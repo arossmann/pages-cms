@@ -41,11 +41,14 @@ router.get('/api/media-preview/:owner/:repo/:branch/:name/*', (context) => {
     return Response.json({ error: 'Invalid media path' }, { status: 400 })
   }
   const { owner, repo, branch, name } = context.req.param()
+  const query = new URL(context.req.url).searchParams
   return mediaPreviewResponse(context.req.raw, context.env.getServices(), {
     owner,
     repo,
     branch,
     name,
+    repositorySource: query.get('repositorySource') ?? undefined,
+    repoId: query.get('repoId') ?? undefined,
     _splat: path,
   })
 })

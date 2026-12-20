@@ -13,5 +13,7 @@ export function getActivity(input: Input): ReturnType<typeof readActivity> {
     page: String(data.page),
   })
   if (data.repoId) query.set('repoId', data.repoId)
+  if (data.repositorySource)
+    query.set('repositorySource', data.repositorySource)
   return readApi(`/api/activity?${query}`)
 }

@@ -13,9 +13,11 @@ export async function searchRepositoryRepositories(
     login: data.account.login,
     type: data.account.type,
     repositorySelection: data.account.repositorySelection,
-    installationId: String(data.account.installationId),
     keyword: data.keyword,
   })
+  if (data.account.installationId !== undefined)
+    params.set('installationId', String(data.account.installationId))
+  if (data.account.source) params.set('repositorySource', data.account.source)
   if (data.account.collaboratorOnly) params.set('collaboratorOnly', 'true')
   return readStartupApi(`/api/repositories?${params}`, signal)
 }

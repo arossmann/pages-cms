@@ -8,10 +8,20 @@ export class CollectionAccessDenied extends Error {}
 export async function getCollection(
   input: unknown,
 ): ReturnType<typeof readCollection> {
-  const { owner, repo, branch, name, repoId, locale, path, forceRefresh } =
-    parseCollectionRequest(input)
+  const {
+    owner,
+    repo,
+    branch,
+    name,
+    repoId,
+    repositorySource,
+    locale,
+    path,
+    forceRefresh,
+  } = parseCollectionRequest(input)
   const params = new URLSearchParams({ owner, repo, branch, name })
   if (repoId) params.set('repoId', repoId)
+  if (repositorySource) params.set('repositorySource', repositorySource)
   if (locale) params.set('locale', locale)
   if (path) params.set('path', path)
   if (forceRefresh) params.set('forceRefresh', 'true')

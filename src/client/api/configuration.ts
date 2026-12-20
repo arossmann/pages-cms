@@ -14,6 +14,8 @@ function query(input: unknown) {
     branch: data.branch,
   })
   if (data.repoId) params.set('repoId', data.repoId)
+  if (data.repositorySource)
+    params.set('repositorySource', data.repositorySource)
   return params
 }
 

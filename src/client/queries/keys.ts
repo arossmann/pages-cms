@@ -3,6 +3,7 @@ import { repositoryIdentityKey } from '#/lib/repository-identity'
 interface RepositoryRef {
   repoId?: string
   source?: string
+  repositorySource?: string
   owner: string
   repo: string
 }

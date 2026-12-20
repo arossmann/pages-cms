@@ -17,6 +17,7 @@ export interface AuthenticationState {
   methods: {
     github: boolean
     google: boolean
+    forgejo?: boolean
     email: boolean
   }
 }

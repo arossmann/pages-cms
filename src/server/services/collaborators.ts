@@ -1,5 +1,6 @@
 import { sharedPicture } from '#/server/account/avatar'
 import { resolveRepositoryPrincipal } from '#/server/access/repository-policy'
+import { AccessDeniedError } from '#/server/access/policy'
 import { createGitHubAppApi } from '#/server/github/app'
 import {
   listCollaborators,
@@ -8,6 +9,7 @@ import {
 } from '#/server/collaborators/collaborators'
 import type { RepositoryUser } from '#/server/repository/repositories'
 import type { RequestServices } from '#/server/context'
+import { repositoryTenant } from '#/server/services/context'
 import type { ServiceUser } from '#/server/services/context'
 import type {
   coordinates,
@@ -22,6 +24,11 @@ async function policy(
   services: RequestServices,
   user: RepositoryUser,
 ) {
+  if (data.repositorySource && data.repositorySource !== 'github.com')
+    throw new AccessDeniedError(
+      { allowed: false, reason: 'feature_unavailable' },
+      'Collaborator management is only available for GitHub repositories',
+    )
   return {
     operation,
     principal: await resolveRepositoryPrincipal(
@@ -29,10 +36,7 @@ async function policy(
       user,
       data,
     ),
-    tenant: {
-      type: 'repository' as const,
-      id: `${data.owner}/${data.repo}`.toLowerCase(),
-    },
+    tenant: repositoryTenant(data),
     target: {
       repository: data,
       branch: data.branch,

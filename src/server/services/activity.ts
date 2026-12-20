@@ -5,6 +5,7 @@ import {
 } from '#/server/access/repository-policy'
 import type { RequestServices } from '#/server/context'
 import type { parseActivityRequest } from '#/shared/requests/activity'
+import { repositoryTenant } from '#/server/services/context'
 import type { serviceUserFromSession } from '#/server/services/context'
 
 import { findRepositoryIdentityByExternalId } from '#/server/access/repository-identity'
@@ -41,6 +42,7 @@ export async function loadActivity(input: {
   owner: string
   repo: string
   branch: string
+  repositorySource?: string
   page: number
   canManage?: () => Promise<boolean>
 }) {
@@ -309,6 +311,7 @@ export async function readActivity(
     data.repo,
     data.branch,
     data.repoId,
+    ...(data.repositorySource ? [data.repositorySource] : []),
   )
   const principal = repositoryAdmissionPrincipal(user, admission)
   const page = await loadActivity({
@@ -330,10 +333,7 @@ export async function readActivity(
     request: {
       operation: 'repository.read',
       principal,
-      tenant: {
-        type: 'repository',
-        id: `${data.owner}/${data.repo}`.toLowerCase(),
-      },
+      tenant: repositoryTenant(data),
       target: { repository: data, branch: data.branch },
     },
   })

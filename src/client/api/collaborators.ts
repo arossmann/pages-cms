@@ -4,10 +4,12 @@ import type {
   deleteCollaborator as remove,
 } from '#/server/services/collaborators'
 import { apiMutation, apiQuery } from '#/client/api/index'
+import { repositoryRequest } from '#/lib/repository-identity'
 
 export const getCollaborators: (
   input: Parameters<typeof list>[2],
-) => ReturnType<typeof list> = (input) => apiQuery('/api/collaborators', input)
+) => ReturnType<typeof list> = (input) =>
+  apiQuery('/api/collaborators', repositoryRequest(input))
 export const addCollaborators = apiMutation<
   unknown,
   Awaited<ReturnType<typeof add>>

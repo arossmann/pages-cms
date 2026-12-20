@@ -6,6 +6,7 @@ import {
 } from '#/server/services/cache-management'
 import type { RepositoryUser } from '#/server/repository/repositories'
 import type { RequestServices } from '#/server/context'
+import { repositoryTenant } from '#/server/services/context'
 import type { ServiceUser } from '#/server/services/context'
 import type {
   coordinates,
@@ -26,10 +27,7 @@ async function policy(
       user,
       data,
     ),
-    tenant: {
-      type: 'repository' as const,
-      id: `${data.owner}/${data.repo}`.toLowerCase(),
-    },
+    tenant: repositoryTenant(data),
     target: { repository: data, branch: data.branch },
   }
 }

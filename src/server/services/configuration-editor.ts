@@ -25,7 +25,7 @@ import { requireRepositoryManager } from '#/server/access/repository-policy'
 import { updateRepositoryCacheAfterMutation } from '#/server/cache/repository'
 import {
   isRepositoryProviderError,
-  repositorySource,
+  repositorySource as getRepositorySource,
 } from '#/server/repository/provider'
 import { invalidateRepositoryReads } from '#/server/cache/repository-read'
 
@@ -53,7 +53,7 @@ async function loadReplacedConfiguration(
     owner,
     repo,
     branch,
-    repositorySource(api),
+    getRepositorySource(api),
     repositoryId,
   )
   if (cached?.version === CONFIGURATION_VERSION && cached.sha === sha) {
@@ -83,6 +83,7 @@ export async function loadConfigurationSource({
   repo,
   branch,
   repoId,
+  repositorySource,
 }: {
   repositoryAccess: RepositoryAccessService
   user: RepositoryUser
@@ -90,6 +91,7 @@ export async function loadConfigurationSource({
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
 }) {
   const { api } = await repositoryAccess.resolve(
     user,
@@ -97,6 +99,7 @@ export async function loadConfigurationSource({
     repo,
     branch,
     repoId,
+    ...(repositorySource ? [repositorySource] : []),
   )
   try {
     const file = await (repositoryAccess.readConfigurationFile
@@ -121,6 +124,7 @@ export async function saveConfigurationSource({
   source,
   sha,
   repoId,
+  repositorySource,
 }: {
   database: Database
   repositoryAccess: RepositoryAccessService
@@ -131,6 +135,7 @@ export async function saveConfigurationSource({
   source: string
   sha: string | null
   repoId?: string
+  repositorySource?: string
 }) {
   if (new TextEncoder().encode(source).byteLength > 1_000_000) {
     throw new UserError('Configuration source exceeds the 1 MB limit')
@@ -153,9 +158,10 @@ export async function saveConfigurationSource({
     repo,
     branch,
     repoId,
+    repositorySource,
   })
   const store = configurationStoreFor(repositoryAccess, database)
-  const providerSource = repositorySource(api)
+  const providerSource = getRepositorySource(api)
   // Cache IDs are local to the cache database, which may differ from the application database.
   const cacheIdentity =
     (admittedIdentity && { id: admittedIdentity.cacheId }) ??

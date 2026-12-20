@@ -6,6 +6,7 @@ import {
 } from '@lingui/react/macro'
 import deployment from '#pagescms/deployment/client'
 import { repositoryPageKey } from '#/lib/repository-page-path'
+import { knownRepositoryIdentity } from '#/lib/repository-identity'
 import { pageTitle } from '#/lib/page-title'
 import { createFileRoute, redirect, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -23,17 +24,35 @@ import { requireConfirmedProfile } from '#/features/account/require-profile'
 import { RepositoryUnavailableError } from '#/features/repository/repository-unavailable-error'
 
 export const Route = createFileRoute('/github/$owner/$repo/')({
-  validateSearch: (search: Record<string, unknown>): { page?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { page?: string; repositorySource?: string } => ({
     page: typeof search.page === 'string' ? search.page : undefined,
+    repositorySource:
+      typeof search.repositorySource === 'string'
+        ? search.repositorySource
+        : undefined,
   }),
   loaderDeps: ({ search }) => search,
   loader: async ({ context, params, location, deps }) => {
+    const knownIdentity = knownRepositoryIdentity({
+      ...params,
+      ...(deps.repositorySource
+        ? { repositorySource: deps.repositorySource }
+        : {}),
+    })
+    const repositorySource = deps.repositorySource ?? knownIdentity?.source
+    const repositoryQuery = repositorySource
+      ? `?repositorySource=${encodeURIComponent(repositorySource)}`
+      : ''
     try {
       await requireConfirmedProfile(context.queryClient, location.href)
       const repositoryData = await context.queryClient.ensureQueryData(
         repositoryQueryOptions({
           owner: params.owner,
           repo: params.repo,
+          repoId: knownIdentity ? String(knownIdentity.id) : undefined,
+          repositorySource,
         }),
       )
       if (
@@ -44,7 +63,7 @@ export const Route = createFileRoute('/github/$owner/$repo/')({
       if (!(repositoryData.branch ?? repositoryData.repository.defaultBranch))
         return
       throw redirect({
-        href: `/github/${encodeURIComponent(repositoryData.repository.owner)}/${encodeURIComponent(repositoryData.repository.repo)}/${encodeURIComponent(repositoryData.branch ?? repositoryData.repository.defaultBranch)}${deps.page ? `/${encodeURIComponent(deps.page)}` : ''}`,
+        href: `/github/${encodeURIComponent(repositoryData.repository.owner)}/${encodeURIComponent(repositoryData.repository.repo)}/${encodeURIComponent(repositoryData.branch ?? repositoryData.repository.defaultBranch)}${deps.page ? `/${encodeURIComponent(deps.page)}` : ''}${repositoryQuery}`,
       })
     } catch (error) {
       if (
@@ -52,7 +71,9 @@ export const Route = createFileRoute('/github/$owner/$repo/')({
         error.message === 'Authentication required'
       ) {
         throw redirect({
-          href: getSignInUrl(`/github/${params.owner}/${params.repo}`),
+          href: getSignInUrl(
+            `/github/${params.owner}/${params.repo}${repositoryQuery}`,
+          ),
         })
       }
       throw error
@@ -71,8 +92,19 @@ export const Route = createFileRoute('/github/$owner/$repo/')({
 
 function EmptyRepository() {
   const params = Route.useParams()
+  const { repositorySource: requestedSource } = Route.useSearch()
+  const knownIdentity = knownRepositoryIdentity({
+    ...params,
+    ...(requestedSource ? { repositorySource: requestedSource } : {}),
+  })
+  const repositorySource = requestedSource ?? knownIdentity?.source
   useSuspenseQuery(
-    repositoryQueryOptions({ owner: params.owner, repo: params.repo }),
+    repositoryQueryOptions({
+      owner: params.owner,
+      repo: params.repo,
+      repoId: knownIdentity ? String(knownIdentity.id) : undefined,
+      repositorySource,
+    }),
   )
   return (
     <main className="flex min-h-screen items-center justify-center p-4 md:p-6">

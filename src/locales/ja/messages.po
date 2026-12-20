@@ -1869,6 +1869,10 @@ msgid "Could not read the file. Paste the YAML instead."
 msgstr "ファイルを読み取れませんでした。代わりに YAML を貼り付けてください。"
 
 #: ../features/account/github-reconnect-actions.tsx
+msgid "Could not reconnect Forgejo. Try again."
+msgstr "Forgejoに再接続できませんでした。もう一度お試しください。"
+
+#: ../features/account/github-reconnect-actions.tsx
 msgid "Could not reconnect GitHub. Try again."
 msgstr "GitHub に再接続できませんでした。もう一度お試しください。"
 
@@ -2691,6 +2695,10 @@ msgstr "フォルダーの位置に collection を指定するにはコレクシ
 #: known-errors.ts
 msgid "Folder position must be root, collection, parent or custom"
 msgstr "フォルダーの位置は root、collection、parent、custom のいずれかでなければなりません"
+
+#: ../features/account/github-reconnect-actions.tsx
+msgid "Forgejo connection is temporarily unavailable."
+msgstr "Forgejo接続は一時的に利用できません。"
 
 #: ../features/activity/activity-feed-item.tsx
 #~ msgid "from"
@@ -4050,8 +4058,8 @@ msgid "No shared projects."
 msgstr "共有プロジェクトはありません。"
 
 #: ../components/sign-in-form.tsx
-msgid "No sign-in provider is configured. Add GitHub or Google credentials, or an email plugin to this deployment."
-msgstr "サインインプロバイダーが設定されていません。GitHub または Google の認証情報、あるいはメールプラグインをこのデプロイに追加してください。"
+msgid "No sign-in provider is configured. Add GitHub, Google, or Forgejo credentials, or an email plugin to this deployment."
+msgstr "サインイン プロバイダーが設定されていません。GitHub、Google、または Forgejo の認証情報を追加するか、このデプロイメントにメール プラグインを追加してください。"
 
 #: ../features/admin/allowlist-table.tsx
 msgid "No sign-in restrictions."
@@ -4359,6 +4367,10 @@ msgstr "最近開いた項目"
 #: ../features/repository/overview.tsx
 msgid "Recently visited and drafts"
 msgstr "最近開いた項目と下書き"
+
+#: ../features/account/github-reconnect-actions.tsx
+msgid "Reconnect Forgejo"
+msgstr "Forgejoに再接続"
 
 #: ../features/account/github-reconnect-actions.tsx
 msgid "Reconnect GitHub"
@@ -5007,6 +5019,10 @@ msgstr "続行するには、サインインしてください。"
 #: ../components/sign-in-form.tsx
 msgid "Sign in to Pages CMS"
 msgstr "Pages CMS にサインイン"
+
+#: ../components/sign-in-form.tsx
+msgid "Sign in with Forgejo"
+msgstr "Forgejoでログイン"
 
 #: ../components/sign-in-form.tsx
 #: ../features/dashboard/repository-dashboard.tsx

@@ -10,18 +10,23 @@ import { Spinner } from '#/components/ui/spinner'
 export function GitHubReconnectActions({
   retry,
   retrying,
+  provider = 'github',
 }: {
   retry: () => void
   retrying: boolean
+  provider?: 'github' | 'forgejo'
 }) {
   const { t } = useLingui()
+  const providerName = provider === 'github' ? 'GitHub' : 'Forgejo'
   const queryClient = useQueryClient()
   const { callbackError, template } = useLocation({
     select: ({ searchStr }) => {
       const search = new URLSearchParams(searchStr)
       return {
         callbackError:
-          search.get('githubReconnect') === 'true' ? search.get('error') : null,
+          search.get(`${provider}Reconnect`) === 'true'
+            ? search.get('error')
+            : null,
         template: templateSearch(Object.fromEntries(search)).template,
       }
     },
@@ -35,15 +40,15 @@ export function GitHubReconnectActions({
       const { authClient } = await import('#/client/api/auth')
       if (action === 'reconnect') {
         const result = await authClient.linkSocial({
-          provider: 'github',
+          provider,
           callbackURL: template ? `/?template=${template}` : '/',
           errorCallbackURL: template
-            ? `/?githubReconnect=true&template=${template}`
-            : '/?githubReconnect=true',
+            ? `/?${provider}Reconnect=true&template=${template}`
+            : `/?${provider}Reconnect=true`,
           disableRedirect: true,
         })
         if (result.error || !result.data.url)
-          throw new Error('GitHub reconnection failed')
+          throw new Error(`${providerName} reconnection failed`)
         window.location.assign(result.data.url)
       } else {
         const result = await authClient.signOut()
@@ -57,7 +62,9 @@ export function GitHubReconnectActions({
       notifyError(
         null,
         action === 'reconnect'
-          ? t`GitHub connection is temporarily unavailable.`
+          ? provider === 'github'
+            ? t`GitHub connection is temporarily unavailable.`
+            : t`Forgejo connection is temporarily unavailable.`
           : t`Could not sign out. Try again.`,
       )
       setPending(null)
@@ -68,9 +75,11 @@ export function GitHubReconnectActions({
     <div className="flex flex-wrap items-center justify-center gap-2">
       {callbackError ? (
         <p className="mb-2 w-full text-sm text-destructive" role="alert">
-          {callbackError === 'email_does_not_match'
-            ? t`Your GitHub email address must match your Pages CMS email address.`
-            : t`Could not reconnect GitHub. Try again.`}
+          {provider === 'github'
+            ? callbackError === 'email_does_not_match'
+              ? t`Your GitHub email address must match your Pages CMS email address.`
+              : t`Could not reconnect GitHub. Try again.`
+            : t`Could not reconnect Forgejo. Try again.`}
         </p>
       ) : null}
       <Button
@@ -91,7 +100,11 @@ export function GitHubReconnectActions({
         aria-busy={pending === 'reconnect'}
         onClick={() => void recover('reconnect')}
       >
-        <Trans>Reconnect GitHub</Trans>
+        {provider === 'github' ? (
+          <Trans>Reconnect GitHub</Trans>
+        ) : (
+          <Trans>Reconnect Forgejo</Trans>
+        )}
         {pending === 'reconnect' ? <Spinner aria-hidden="true" /> : null}
       </Button>
       <Button

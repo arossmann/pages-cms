@@ -32,6 +32,7 @@ export interface RepositoryCommitSummary {
 
 export interface RepositoryMetadata {
   id: string | number
+  nodeId?: string
   ownerId?: string | number
   owner: string
   repo: string
@@ -52,7 +53,11 @@ export interface RepositoryWorkflowRun {
 export interface RepositoryApi {
   /** Stable namespace for cache isolation, such as github.com or a local checkout id. */
   readonly source: RepositorySource
-  getRepository: (owner: string, repo: string) => Promise<RepositoryMetadata>
+  getRepository: (
+    owner: string,
+    repo: string,
+    options?: { fresh?: boolean },
+  ) => Promise<RepositoryMetadata>
   listBranches: (owner: string, repo: string) => Promise<string[]>
   createBranch: (
     owner: string,
@@ -118,6 +123,11 @@ export interface RepositoryApi {
     repo: string,
     branch: string,
   ) => Promise<string>
+  branchExists?: (
+    owner: string,
+    repo: string,
+    branch: string,
+  ) => Promise<boolean>
   getRefSha: (owner: string, repo: string, ref: string) => Promise<string>
   putFile: (input: {
     owner: string
@@ -196,6 +206,18 @@ export interface RepositoryApi {
   ) => Promise<void>
 }
 
+export type RepositoryBinding = { id: number; nodeId?: string }
+
+export type RepositoryApiFactory = (
+  token: string,
+  repository?: RepositoryBinding,
+) => RepositoryApi
+
+export interface RepositoryProviderDefinition {
+  readonly source: RepositorySource
+  readonly createApi: RepositoryApiFactory
+}
+
 export class RepositoryProviderError extends Error {
   constructor(
     message: string,
@@ -225,6 +247,22 @@ export function isRepositoryProviderError(
     error instanceof RepositoryProviderError &&
     (!statuses.length || statuses.includes(error.status))
   )
+}
+
+export async function repositoryBranchExists(
+  api: RepositoryApi,
+  owner: string,
+  repo: string,
+  branch: string,
+) {
+  if (api.branchExists) return api.branchExists(owner, repo, branch)
+  try {
+    await api.getRefSha(owner, repo, branch)
+    return true
+  } catch (error) {
+    if (isRepositoryProviderError(error, 404)) return false
+    throw error
+  }
 }
 
 export function repositorySource(api: Pick<RepositoryApi, 'source'> | object) {

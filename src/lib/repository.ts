@@ -2,6 +2,7 @@ export type RepositoryRef = Readonly<{
   owner: string
   repo: string
   repoId?: string
+  repositorySource?: string
 }>
 
 function containsControlCharacter(value: string) {
@@ -25,11 +26,13 @@ function repositoryIdentifier(value: string, field: 'owner' | 'repo') {
   return normalized
 }
 
-/** Preserves GitHub display casing while validating repository coordinates. */
+/** Validates provider-neutral repository coordinates. */
 export function repositoryRef(input: {
   owner: string
   repo: string
   repoId?: unknown
+  source?: unknown
+  repositorySource?: unknown
 }): RepositoryRef {
   if (
     input.repoId !== undefined &&
@@ -38,8 +41,20 @@ export function repositoryRef(input: {
       input.repoId.length > 200)
   )
     throw new Error('Invalid repository ID')
+  const candidate = input.repositorySource ?? input.source
+  if (
+    candidate !== undefined &&
+    (typeof candidate !== 'string' ||
+      !candidate.trim() ||
+      candidate.length > 1000 ||
+      containsControlCharacter(candidate))
+  )
+    throw new Error('Invalid repository source')
+  const repositorySource =
+    typeof candidate === 'string' ? candidate.trim() : undefined
   return {
     ...(typeof input.repoId === 'string' ? { repoId: input.repoId } : {}),
+    ...(repositorySource ? { repositorySource } : {}),
     owner: repositoryIdentifier(input.owner, 'owner'),
     repo: repositoryIdentifier(input.repo, 'repo'),
   }

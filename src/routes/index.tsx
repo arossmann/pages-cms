@@ -10,6 +10,7 @@ import {
   templateSearch,
 } from '#/shared/repository-templates'
 import { GitHubCredentialError } from '#/shared/github-auth-error'
+import { ForgejoCredentialError } from '#/shared/forgejo-auth-error'
 
 import { RepositoryDashboard } from '#/features/dashboard/repository-dashboard'
 import { RepositoryDashboardSkeleton } from '#/features/dashboard/repository-loading'
@@ -52,7 +53,9 @@ function Dashboard() {
     // A failed prefetch already exhausted its retries. Honor an explicit retry.
     retryOnMount: isReset(),
     throwOnError: (cause, query) =>
-      cause instanceof GitHubCredentialError && query.state.data === undefined,
+      (cause instanceof GitHubCredentialError ||
+        cause instanceof ForgejoCredentialError) &&
+      query.state.data === undefined,
   })
   const sessionExpired = error?.message === 'Authentication required'
   const accountChanged = Boolean(data && data.user.id !== userId)

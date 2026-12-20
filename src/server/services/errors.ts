@@ -1,7 +1,13 @@
 import {
   GitHubCredentialError,
+  GITHUB_RECONNECT_REQUIRED,
   GITHUB_REFRESH_FAILED,
 } from '#/shared/github-auth-error'
+import {
+  ForgejoCredentialError,
+  FORGEJO_RECONNECT_REQUIRED,
+  FORGEJO_REFRESH_FAILED,
+} from '#/shared/forgejo-auth-error'
 import { UserError } from '#/server/http'
 import { isContentConflict } from '#/shared/content-conflict'
 import { fieldValidationIssues } from '#/shared/field-validation-error'
@@ -100,10 +106,19 @@ export function classifyOperationError(
     return { kind: 'forbidden', message: 'Access denied' }
   }
   if (
-    error instanceof GitHubCredentialError &&
-    error.code === GITHUB_REFRESH_FAILED
+    (error instanceof GitHubCredentialError &&
+      error.code === GITHUB_REFRESH_FAILED) ||
+    (error instanceof ForgejoCredentialError &&
+      error.code === FORGEJO_REFRESH_FAILED)
   )
     return { kind: 'unavailable', message: error.message }
+  if (
+    (error instanceof GitHubCredentialError &&
+      error.code === GITHUB_RECONNECT_REQUIRED) ||
+    (error instanceof ForgejoCredentialError &&
+      error.code === FORGEJO_RECONNECT_REQUIRED)
+  )
+    return { kind: 'forbidden', message: error.message }
   if (error instanceof InvalidConfigurationError)
     return {
       kind: 'configuration_invalid',

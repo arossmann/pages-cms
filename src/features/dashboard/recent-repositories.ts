@@ -7,6 +7,7 @@ import { accountWasDeleted } from '#/features/account/local-account-storage'
 export interface RecentRepository {
   repoId: string
   source: string
+  repositorySource?: string
   owner: string
   repo: string
   branch: string

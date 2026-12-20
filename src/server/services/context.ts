@@ -86,9 +86,17 @@ export async function loadServiceUser(
     : null
 }
 
-export function repositoryTenant(data: { owner: string; repo: string }) {
+export function repositoryTenant(data: {
+  owner: string
+  repo: string
+  repositorySource?: string
+}) {
+  const address = `${data.owner}/${data.repo}`.toLowerCase()
   return {
     type: 'repository' as const,
-    id: `${data.owner}/${data.repo}`.toLowerCase(),
+    id:
+      data.repositorySource && data.repositorySource !== 'github.com'
+        ? `${data.repositorySource}:${address}`
+        : address,
   }
 }

@@ -298,7 +298,13 @@ function AccountSettings({
           <AccountAccessTable
             labelId="installations-title"
             detail={<UiTrans>Type</UiTrans>}
-            rows={data.accounts}
+            rows={data.accounts.filter(
+              (
+                account,
+              ): account is typeof account & { installationId: number } =>
+                (!account.source || account.source === 'github.com') &&
+                account.installationId !== undefined,
+            )}
           >
             {(accounts) =>
               accounts.length ? (

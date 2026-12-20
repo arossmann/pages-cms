@@ -1947,6 +1947,10 @@ msgid "Could not read the file. Paste the YAML instead."
 msgstr "Não foi possível ler o arquivo. Cole o conteúdo YAML."
 
 #: ../features/account/github-reconnect-actions.tsx
+msgid "Could not reconnect Forgejo. Try again."
+msgstr "Não foi possível reconectar o Forgejo. Tente novamente."
+
+#: ../features/account/github-reconnect-actions.tsx
 msgid "Could not reconnect GitHub. Try again."
 msgstr "Não foi possível reconectar o GitHub. Tente novamente."
 
@@ -2813,6 +2817,10 @@ msgstr "A posição de pasta collection requer uma coleção; use parent para um
 #: known-errors.ts
 msgid "Folder position must be root, collection, parent or custom"
 msgstr "A posição da pasta deve ser root, collection, parent ou custom"
+
+#: ../features/account/github-reconnect-actions.tsx
+msgid "Forgejo connection is temporarily unavailable."
+msgstr "A conexão com o Forgejo está temporariamente indisponível."
 
 #: ../features/activity/activity-feed-item.tsx
 #~ msgid "from"
@@ -4200,8 +4208,8 @@ msgid "No shared projects."
 msgstr "Nenhum projeto compartilhado."
 
 #: ../components/sign-in-form.tsx
-msgid "No sign-in provider is configured. Add GitHub or Google credentials, or an email plugin to this deployment."
-msgstr "Nenhum provedor de login está configurado. Adicione credenciais do GitHub ou do Google ou um plug-in de e-mail a esta implantação."
+msgid "No sign-in provider is configured. Add GitHub, Google, or Forgejo credentials, or an email plugin to this deployment."
+msgstr "Nenhum provedor de login configurado. Adicione credenciais do GitHub, Google ou Forgejo, ou um plugin de e-mail a esta implementação."
 
 #: ../features/admin/allowlist-table.tsx
 msgid "No sign-in restrictions."
@@ -4517,6 +4525,10 @@ msgstr "Visitado recentemente"
 #: ../features/repository/overview.tsx
 msgid "Recently visited and drafts"
 msgstr "Visitados recentemente e rascunhos"
+
+#: ../features/account/github-reconnect-actions.tsx
+msgid "Reconnect Forgejo"
+msgstr "Reconectar Forgejo"
 
 #: ../features/account/github-reconnect-actions.tsx
 msgid "Reconnect GitHub"
@@ -5206,6 +5218,10 @@ msgstr "Faça login para continuar."
 #: ../components/sign-in-form.tsx
 msgid "Sign in to Pages CMS"
 msgstr "Entrar no Pages CMS"
+
+#: ../components/sign-in-form.tsx
+msgid "Sign in with Forgejo"
+msgstr "Entrar com Forgejo"
 
 #: ../components/sign-in-form.tsx
 #: ../features/dashboard/repository-dashboard.tsx
