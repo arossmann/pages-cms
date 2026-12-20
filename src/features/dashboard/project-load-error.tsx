@@ -6,6 +6,10 @@ import {
   GitHubCredentialError,
   GITHUB_RECONNECT_REQUIRED,
 } from '#/shared/github-auth-error'
+import {
+  ForgejoCredentialError,
+  FORGEJO_RECONNECT_REQUIRED,
+} from '#/shared/forgejo-auth-error'
 
 export function ProjectLoadError({
   error,
@@ -22,8 +26,12 @@ export function ProjectLoadError({
 }) {
   const { i18n } = useLingui()
   const reconnect =
-    error instanceof GitHubCredentialError &&
-    error.code === GITHUB_RECONNECT_REQUIRED
+    (error instanceof GitHubCredentialError &&
+      error.code === GITHUB_RECONNECT_REQUIRED) ||
+    (error instanceof ForgejoCredentialError &&
+      error.code === FORGEJO_RECONNECT_REQUIRED)
+  const provider =
+    error instanceof ForgejoCredentialError ? 'forgejo' : 'github'
   return (
     <>
       <LoadError
@@ -36,7 +44,11 @@ export function ProjectLoadError({
         retrying={retrying}
       />
       {reconnect && (
-        <GitHubReconnectActions retry={onRetry} retrying={retrying} />
+        <GitHubReconnectActions
+          retry={onRetry}
+          retrying={retrying}
+          provider={provider}
+        />
       )}
     </>
   )

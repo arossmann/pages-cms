@@ -12,6 +12,7 @@ export function parseRepositoryRequest(input: unknown) {
     owner: value.owner,
     repo: value.repo,
     repoId: value.repoId,
+    repositorySource: value.repositorySource,
   })
   const branch =
     typeof value.branch === 'string' && value.branch ? value.branch : undefined

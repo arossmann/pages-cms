@@ -156,6 +156,7 @@ interface ReferenceInput {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
   collection: string
   query: string
   valueTemplate: string
@@ -219,6 +220,7 @@ export async function loadReferenceOptions(input: ReferenceInput) {
     input.repo,
     input.branch,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   const configuration = await configurationStoreFor(
     input.repositoryAccess,

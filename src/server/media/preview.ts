@@ -13,6 +13,7 @@ import { isRepositoryProviderError } from '../repository/provider'
 import { resolveRepositoryPrincipal } from '#/server/access/repository-policy'
 import { logServerEvent, serverErrorDetails } from '../http'
 import type { RequestServices } from '#/server/context'
+import { repositoryTenant } from '#/server/services/context'
 
 const previewSecurityHeaders = {
   'content-security-policy':
@@ -28,6 +29,8 @@ export async function mediaPreviewResponse(
     repo: string
     branch: string
     name: string
+    repositorySource?: string
+    repoId?: string
     _splat?: string
   },
 ) {
@@ -72,10 +75,7 @@ export async function mediaPreviewResponse(
       {
         operation: 'media.read',
         principal,
-        tenant: {
-          type: 'repository',
-          id: `${repository.owner}/${repository.repo}`.toLowerCase(),
-        },
+        tenant: repositoryTenant(repository),
         target: { repository, branch: params.branch, media: params.name, path },
       },
       () =>

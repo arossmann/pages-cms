@@ -86,7 +86,7 @@ The baseline reflects the current schema. Revocation deletes the grant and match
 pnpm db:migrate
 ```
 
-This migrates both configured database targets, while avoiding duplicate work when they are the same target. Application builds and deployments never execute migrations automatically.
+This migrates both configured database targets, while avoiding duplicate work when they are the same target. Application builds never execute migrations automatically. Deployments do not either, except the container entrypoint, which runs `pagescms migrate` on start unless `RUN_MIGRATIONS=false`. Container runtime credentials therefore need permission to change the schema, and multiple replicas should apply migrations once.
 
 ## Collaborator transfers
 

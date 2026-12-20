@@ -1,49 +1,19 @@
 import { decryptOAuthToken } from '#/server/auth/oauth-token-crypto'
-import type { Database } from '#/server/db/client'
 import type { ConfigurationRow } from '#/server/cache/configuration'
 import { first } from '#/server/db/sql'
+import type { Database } from '#/server/db/client'
 import {
   GITHUB_REFRESH_FAILED,
   GITHUB_RECONNECT_REQUIRED,
   GitHubCredentialError,
 } from '#/shared/github-auth-error'
 
-type RefreshGitHubToken = (account: {
+export type RefreshOAuthToken = (account: {
   userId: string
   accountId: string
 }) => Promise<unknown>
 
-async function readRefreshedToken(
-  database: Database,
-  userId: string,
-  accountId: string,
-  refresh: RefreshGitHubToken,
-) {
-  let readDelays = [0]
-  try {
-    await refresh({ userId, accountId })
-  } catch {
-    // Another Worker can have used the rotating refresh token first. Give its
-    // account update time to land before asking the user to reconnect.
-    readDelays = [0, 100, 300, 600]
-  }
-  for (const delay of readDelays) {
-    if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
-    const stored = await first<{ accessToken: string | null }>(
-      database,
-      `SELECT access_token AS accessToken FROM account
-       WHERE id = ? AND user_id = ? AND provider_id = 'github'
-         AND (access_token_expires_at IS NULL OR access_token_expires_at > ?)`,
-      [accountId, userId, Date.now()],
-    )
-    if (stored?.accessToken) return stored.accessToken
-  }
-  // Better Auth reports both provider outages and rejected refreshes as a
-  // failed token request. A failed request alone does not establish revocation.
-  throw new GitHubCredentialError(GITHUB_REFRESH_FAILED)
-}
-
-export type GitHubAccountReader = (
+export type OAuthAccountReader = (
   userId: string,
   repository?: { owner: string; repo: string; branch?: string },
 ) => Promise<{
@@ -60,11 +30,70 @@ export type GitHubAccountReader = (
   }
 } | null>
 
-export function createGitHubAccountReader(
+/** @deprecated Use OAuthAccountReader for new providers. */
+export type GitHubAccountReader = OAuthAccountReader
+
+export type OAuthAccountReaderOptions = {
+  providerId: string
+  source: string
+  providerName: string
+  refresh?: RefreshOAuthToken
+  errors?: {
+    reconnectRequired: () => Error
+    refreshFailed: () => Error
+  }
+}
+
+const gitHubCredentialErrors = {
+  reconnectRequired: () => new GitHubCredentialError(GITHUB_RECONNECT_REQUIRED),
+  refreshFailed: () => new GitHubCredentialError(GITHUB_REFRESH_FAILED),
+}
+
+async function readRefreshedToken(
+  database: Database,
+  providerId: string,
+  account: {
+    userId: string
+    accountId: string
+  },
+  refresh: RefreshOAuthToken,
+  errors: NonNullable<OAuthAccountReaderOptions['errors']>,
+) {
+  let readDelays = [0]
+  try {
+    await refresh(account)
+  } catch {
+    // Another Worker can have used the rotating refresh token first. Give its
+    // account update time to land before asking the user to reconnect.
+    readDelays = [0, 100, 300, 600]
+  }
+  for (const delay of readDelays) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+    const stored = await first<{ accessToken: string | null }>(
+      database,
+      `SELECT access_token AS accessToken FROM account
+       WHERE id = ? AND user_id = ? AND provider_id = ?
+         AND (access_token_expires_at IS NULL OR access_token_expires_at > ?)`,
+      [account.accountId, account.userId, providerId, Date.now()],
+    )
+    if (stored?.accessToken) return stored.accessToken
+  }
+  // A failed request alone does not establish revocation.
+  throw errors.refreshFailed()
+}
+
+export function createOAuthAccountReader(
   database: Database,
   secret: string,
-  refresh?: RefreshGitHubToken,
-): GitHubAccountReader {
+  options: OAuthAccountReaderOptions,
+): OAuthAccountReader {
+  const {
+    providerId,
+    source,
+    providerName,
+    refresh,
+    errors = gitHubCredentialErrors,
+  } = options
   return async (userId, repository) => {
     const account = await first<{
       id: string
@@ -105,21 +134,23 @@ export function createGitHubAccountReader(
        FROM account INDEXED BY idx_account_userId${
          repository
            ? `
-       LEFT JOIN repository_address a ON a.source = 'github.com' AND a.owner = ? AND a.repo = ?
-       LEFT JOIN repository r ON r.id = a.repository_id
-       LEFT JOIN config c ON c.repository_id = r.id AND c.source = r.source AND c.branch = ?`
+        LEFT JOIN repository_address a ON a.source = ? AND a.owner = ? AND a.repo = ?
+        LEFT JOIN repository r ON r.id = a.repository_id
+        LEFT JOIN config c ON c.repository_id = r.id AND c.source = r.source AND c.branch = ?`
            : ''
        }
-       WHERE account.user_id = ? AND account.provider_id = 'github'
+       WHERE account.user_id = ? AND account.provider_id = ?
        ORDER BY account.created_at ASC, account.id ASC LIMIT 1`,
       repository
         ? [
+            source,
             repository.owner.toLowerCase(),
             repository.repo.toLowerCase(),
             repository.branch ?? null,
             userId,
+            providerId,
           ]
-        : [userId],
+        : [userId, providerId],
     )
     if (!account) return null
     const repositoryIdentity =
@@ -165,13 +196,14 @@ export function createGitHubAccountReader(
         (account.refreshExpiresAt != null &&
           account.refreshExpiresAt <= Date.now())
       )
-        throw new GitHubCredentialError(GITHUB_RECONNECT_REQUIRED)
-      if (!refresh) throw new GitHubCredentialError(GITHUB_REFRESH_FAILED)
+        throw errors.reconnectRequired()
+      if (!refresh) throw errors.refreshFailed()
       storedToken = await readRefreshedToken(
         database,
-        userId,
-        account.id,
+        providerId,
+        { userId, accountId: account.id },
         refresh,
+        errors,
       )
     }
     let accessToken: string
@@ -179,7 +211,7 @@ export function createGitHubAccountReader(
       accessToken = await decryptOAuthToken(storedToken, secret)
     } catch {
       throw new Error(
-        'GitHub credentials could not be decrypted. Reconnect GitHub.',
+        `${providerName} credentials could not be decrypted. Reconnect ${providerName}.`,
       )
     }
     return {
@@ -188,4 +220,17 @@ export function createGitHubAccountReader(
       ...(repositoryIdentity && { repositoryIdentity }),
     }
   }
+}
+
+export function createGitHubAccountReader(
+  database: Database,
+  secret: string,
+  refresh?: RefreshOAuthToken,
+): GitHubAccountReader {
+  return createOAuthAccountReader(database, secret, {
+    providerId: 'github',
+    source: 'github.com',
+    providerName: 'GitHub',
+    refresh,
+  })
 }

@@ -99,12 +99,20 @@ async function loadContext(
   name: string,
   path: string,
   repoId?: string,
+  repositorySource?: string,
 ) {
   const {
     api,
     repository,
     identity: admittedIdentity,
-  } = await repositoryAccess.resolve(user, owner, repo, branch, repoId)
+  } = await repositoryAccess.resolve(
+    user,
+    owner,
+    repo,
+    branch,
+    repoId,
+    ...(repositorySource ? [repositorySource] : []),
+  )
   const configuration = await configurationStoreFor(
     repositoryAccess,
     database,
@@ -200,6 +208,7 @@ export async function loadRawEntry(input: {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
   name: string
   path: string
 }) {
@@ -213,6 +222,7 @@ export async function loadRawEntry(input: {
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   try {
     const file = await context.api.getFile(
@@ -285,6 +295,7 @@ export async function loadEntryTranslations(
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   const config = contentI18n(context.schema)
   if (config?.scheme !== 'files') return []
@@ -444,6 +455,7 @@ export async function loadEntryHistory(input: {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
   name: string
   path: string
   page?: number
@@ -458,6 +470,7 @@ export async function loadEntryHistory(input: {
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   return context.api.listFileCommits(
     input.owner,
@@ -481,6 +494,7 @@ export async function loadFixedFile(
     input.repo,
     input.branch,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   const configuration = await configurationStoreFor(
     input.repositoryAccess,
@@ -577,6 +591,7 @@ export async function saveStructuredEntry(
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   return saveStructuredWithContext(input, context)
 }
@@ -748,6 +763,7 @@ export async function saveRawEntry(input: {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
   name: string
   path: string
   source: string
@@ -767,6 +783,7 @@ export async function saveRawEntry(input: {
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   return writeEntry(input, context)
 }
@@ -949,6 +966,7 @@ async function loadCollectionCreationContext(input: {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
   name: string
   parent?: string
 }) {
@@ -962,6 +980,7 @@ async function loadCollectionCreationContext(input: {
     input.repo,
     input.branch,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   const configuration = await configurationStoreFor(
     input.repositoryAccess,
@@ -1205,6 +1224,7 @@ export async function deleteContentEntry(input: {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
   name: string
   path: string
   sha: string
@@ -1219,6 +1239,7 @@ export async function deleteContentEntry(input: {
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   if (!isContentOperationAllowed('delete', { schema: context.schema })) {
     throw new UserError('Deleting this content is disabled')
@@ -1291,6 +1312,7 @@ export async function planContentRename(
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   return planRename(input, context)
 }
@@ -1407,6 +1429,7 @@ export async function moveContentEntry(
     input.name,
     input.path,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   if (
     context.schema.type !== 'collection' ||

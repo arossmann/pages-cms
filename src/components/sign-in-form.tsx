@@ -22,7 +22,7 @@ const SignInLegal = deployment.ui.signInLegal
   : null
 
 type SignInStep = 'email' | 'otp'
-type SocialProvider = 'github' | 'google'
+type SocialProvider = 'github' | 'google' | 'forgejo'
 type PendingMethod = SocialProvider | 'email' | 'otp' | null
 
 // Sending and verifying have separate limits. Only count down when the
@@ -132,10 +132,16 @@ export function SignInForm({
       if (!result.data.url) throw new Error('OAuth authorization URL missing')
       window.location.assign(result.data.url)
     } catch (cause) {
+      const providerName =
+        provider === 'github'
+          ? 'GitHub'
+          : provider === 'google'
+            ? 'Google'
+            : 'Forgejo'
       notifyError(
         authenticationError(
           cause,
-          `${provider === 'github' ? 'GitHub' : 'Google'} sign-in is temporarily unavailable. Try again.`,
+          `${providerName} sign-in is temporarily unavailable. Try again.`,
         ),
         _t({ message: 'Could not sign in. Try again.' }),
       )
@@ -304,7 +310,7 @@ export function SignInForm({
         </h1>
       </header>
 
-      {methods.github || methods.google ? (
+      {methods.github || methods.google || methods.forgejo ? (
         <div className="space-y-2">
           {methods.github ? (
             <Button
@@ -336,10 +342,26 @@ export function SignInForm({
               ) : null}
             </Button>
           ) : null}
+          {methods.forgejo ? (
+            <Button
+              aria-busy={pending === 'forgejo'}
+              className="w-full"
+              disabled={busy}
+              onClick={() => void signInWithProvider('forgejo')}
+              type="button"
+              variant="outline"
+            >
+              <UiTrans>Sign in with Forgejo</UiTrans>
+              {pending === 'forgejo' ? (
+                <Spinner data-icon="inline-end" aria-hidden="true" />
+              ) : null}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
-      {(methods.github || methods.google) && methods.email ? (
+      {(methods.github || methods.google || methods.forgejo) &&
+      methods.email ? (
         <div className="relative text-center text-xs uppercase text-muted-foreground before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-border">
           <span className="relative bg-background px-2">
             <UiTrans>Or</UiTrans>
@@ -389,11 +411,14 @@ export function SignInForm({
         </form>
       ) : null}
 
-      {!methods.github && !methods.google && !methods.email ? (
+      {!methods.github &&
+      !methods.google &&
+      !methods.forgejo &&
+      !methods.email ? (
         <p className="rounded-lg border bg-muted/50 p-4 text-sm leading-6 text-muted-foreground">
           <UiTrans>
-            No sign-in provider is configured. Add GitHub or Google credentials,
-            or an email plugin to this deployment.
+            No sign-in provider is configured. Add GitHub, Google, or Forgejo
+            credentials, or an email plugin to this deployment.
           </UiTrans>
         </p>
       ) : null}

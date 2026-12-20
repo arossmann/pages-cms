@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Publish a container image to GitHub Container Registry, with a Compose setup and a Docker self-hosting guide. The container runs the Node.js target, applies migrations on start, keeps SQLite data in a `/data` volume and installs only the runtime server dependencies.
+- Add experimental Forgejo provider support for self-hosted instances, including OAuth sign-in, repository discovery, content APIs and signed webhooks.
+
+### Changed
+
+- Publish the container image only after CI builds the npm packages, and after npm publishing on release tags. Pull requests build and smoke-test the image without pushing it, and published images are smoke-tested. `main` publishes the `main` tag; stable releases publish `latest` with their version and commit tags.
+
 ## 3.5.0 - 2026-12-19
 
 ### Added

@@ -37,6 +37,7 @@ type ActionInput = {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
   allowCollaboratorExecution?: boolean
 }
 
@@ -144,13 +145,14 @@ async function selectActionRuns(
 }
 
 function actionRepository(
-  input: Pick<ActionInput, 'owner' | 'repo' | 'repoId'>,
+  input: Pick<ActionInput, 'owner' | 'repo' | 'repoId' | 'repositorySource'>,
 ) {
+  const source = input.repositorySource ?? DEFAULT_REPOSITORY_SOURCE
   return input.repoId === undefined
-    ? repositoryAddressQuery(DEFAULT_REPOSITORY_SOURCE, input.owner, input.repo)
+    ? repositoryAddressQuery(source, input.owner, input.repo)
     : {
         sql: '(SELECT id FROM repository WHERE source = ? AND external_id = ?)',
-        args: [DEFAULT_REPOSITORY_SOURCE, input.repoId],
+        args: [source, input.repoId],
       }
 }
 
@@ -294,6 +296,7 @@ async function actionContext(
     input.repo,
     input.branch,
     input.repoId,
+    ...(input.repositorySource ? [input.repositorySource] : []),
   )
   const { api, repository, identity: admittedIdentity } = admission
   const configuration = await configurationStoreFor(
@@ -436,6 +439,7 @@ export async function readActionRunStatuses(
       input.repo,
       input.branch,
       input.repoId,
+      ...(input.repositorySource ? [input.repositorySource] : []),
     )
     for (const row of due.slice(0, 20))
       updates.set(row.id, await syncActionRun(input, api, row))
@@ -602,6 +606,7 @@ export async function manageRepositoryAction(
         input.repo,
         input.branch,
         input.repoId,
+        ...(input.repositorySource ? [input.repositorySource] : []),
       )
     : await requireRepositoryManager(input.repositoryAccess, input.user, input)
   const { api } = admission

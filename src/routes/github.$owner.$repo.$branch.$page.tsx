@@ -18,7 +18,7 @@ export const Route = createFileRoute('/github/$owner/$repo/$branch/$page')({
     const key = repositoryPageKey(deployment.repositoryPages, params.page)
     if (!key) throw notFound()
     const repositoryData = await context.queryClient.ensureQueryData(
-      repositoryQueryOptions(params),
+      repositoryQueryOptions({ ...params, ...context.repositoryIdentity }),
     )
     const page = deployment.repositoryPages[key]
     const canManage =

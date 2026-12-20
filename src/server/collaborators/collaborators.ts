@@ -328,6 +328,12 @@ export async function inviteCollaborators(input: {
         503,
       )
     }
+    const ownerId = access.repository.ownerId
+    if (ownerId === undefined)
+      throw new CollaboratorRequestError(
+        'Repository owner identity is unavailable',
+        503,
+      )
     const results = await executeAtomic(input.database, [
       {
         sql: `INSERT INTO collaborator (type, installation_id, owner_id, repo_id, owner, repo,
@@ -336,7 +342,7 @@ export async function inviteCollaborators(input: {
         args: [
           access.ownerType,
           access.installation.id,
-          access.repository.ownerId,
+          ownerId,
           access.repository.id,
           access.repository.owner,
           access.repository.repo,

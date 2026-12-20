@@ -7,11 +7,14 @@ import type {
 } from '#/server/services/actions'
 import { apiMutation, apiQuery, readApi } from '#/client/api/index'
 import type { trackedActionsRequest } from '#/shared/requests/action'
+import { repositoryRequest } from '#/lib/repository-identity'
 
 type Input = {
   owner: string
   repo: string
   repoId?: string
+  source?: string
+  repositorySource?: string
   branch: string
   includeRuns: boolean
   action?: string
@@ -25,6 +28,8 @@ export async function readActions(input: Input): ReturnType<typeof getActions> {
     includeRuns: String(input.includeRuns),
   })
   if (input.repoId) params.set('repoId', input.repoId)
+  const repositorySource = input.repositorySource ?? input.source
+  if (repositorySource) params.set('repositorySource', repositorySource)
   if (input.action) params.set('action', input.action)
   return readApi(`/api/actions?${params}`)
 }
@@ -32,7 +37,7 @@ export async function readActions(input: Input): ReturnType<typeof getActions> {
 export function getRecentActionRuns(
   input: Parameters<typeof readRecentActionRuns>[2],
 ): ReturnType<typeof readRecentActionRuns> {
-  return apiQuery('/api/actions/recent', input)
+  return apiQuery('/api/actions/recent', repositoryRequest(input))
 }
 
 export const getActionRunStatuses = apiMutation<

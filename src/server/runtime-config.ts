@@ -33,6 +33,13 @@ function positiveIntegerSetting(
   return value
 }
 
+export type ForgejoRuntimeConfiguration = Readonly<{
+  baseUrl: string
+  clientId: string
+  clientSecret: string
+  webhookSecret?: string
+}>
+
 export type AuthRuntimeConfiguration = Readonly<{
   baseUrl: string
   secret: string
@@ -44,6 +51,11 @@ export type AuthRuntimeConfiguration = Readonly<{
     clientSecret: string
   }>
   google?: Readonly<{
+    clientId: string
+    clientSecret: string
+  }>
+  forgejo?: Readonly<{
+    baseUrl: string
     clientId: string
     clientSecret: string
   }>
@@ -60,6 +72,7 @@ export type RuntimeConfiguration = Readonly<{
   requireAccessPolicy: boolean
   githubWebhookSecret?: string
   githubAppName?: string
+  forgejo?: ForgejoRuntimeConfiguration
   githubApp?: Readonly<{
     appId: string
     privateKey: string
@@ -145,6 +158,26 @@ function parseBaseUrl(value: unknown) {
   return url.toString().replace(/\/$/, '')
 }
 
+function parseForgejoBaseUrl(value: unknown) {
+  const raw = optionalString(value)
+  if (!raw) return undefined
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    throw new Error('FORGEJO_BASE_URL must be a valid HTTP URL')
+  }
+  if (
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    throw new Error('FORGEJO_BASE_URL must be a clean HTTP URL')
+  return url.toString().replace(/\/+$/, '')
+}
+
 function parseCryptoKey(value: string) {
   try {
     const bytes = Uint8Array.from(atob(value), (character) =>
@@ -190,6 +223,25 @@ export function parseRuntimeConfiguration(
   if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
     throw new Error('Google OAuth credentials must be provided together')
   }
+  const forgejoBaseUrl = parseForgejoBaseUrl(environment.FORGEJO_BASE_URL)
+  const forgejoClientId = optionalString(environment.FORGEJO_OAUTH_CLIENT_ID)
+  const forgejoClientSecret = optionalString(
+    environment.FORGEJO_OAUTH_CLIENT_SECRET,
+  )
+  const forgejoWebhookSecret = optionalString(
+    environment.FORGEJO_WEBHOOK_SECRET,
+  )
+  if (
+    (forgejoBaseUrl ||
+      forgejoClientId ||
+      forgejoClientSecret ||
+      forgejoWebhookSecret) &&
+    (!forgejoBaseUrl || !forgejoClientId || !forgejoClientSecret)
+  ) {
+    throw new Error(
+      'FORGEJO_BASE_URL, FORGEJO_OAUTH_CLIENT_ID, and FORGEJO_OAUTH_CLIENT_SECRET must be provided together',
+    )
+  }
 
   const policyRequired = optionalString(
     environment.PAGESCMS_REQUIRE_ACCESS_POLICY,
@@ -229,6 +281,17 @@ export function parseRuntimeConfiguration(
     throw new Error(
       `PAGESCMS_DEFAULT_LANGUAGE must be one of: ${locales.join(', ')}`,
     )
+  const forgejo =
+    forgejoBaseUrl && forgejoClientId && forgejoClientSecret
+      ? {
+          baseUrl: forgejoBaseUrl,
+          clientId: forgejoClientId,
+          clientSecret: forgejoClientSecret,
+          ...(forgejoWebhookSecret
+            ? { webhookSecret: forgejoWebhookSecret }
+            : {}),
+        }
+      : undefined
   return {
     adminEmails: (optionalString(environment.ADMIN_EMAILS) ?? '')
       .split(',')
@@ -274,11 +337,21 @@ export function parseRuntimeConfiguration(
             },
           }
         : {}),
+      ...(forgejo
+        ? {
+            forgejo: {
+              baseUrl: forgejo.baseUrl,
+              clientId: forgejo.clientId,
+              clientSecret: forgejo.clientSecret,
+            },
+          }
+        : {}),
     },
     ...databases,
     requireAccessPolicy,
     ...(githubWebhookSecret ? { githubWebhookSecret } : {}),
     ...(githubAppName ? { githubAppName } : {}),
+    ...(forgejo ? { forgejo } : {}),
     ...(appId && privateKey && cryptoKey
       ? {
           githubApp: {

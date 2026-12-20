@@ -27,6 +27,16 @@ Written for you by the [setup helper](/docs/self-hosting/github-app/).
 | `GITHUB_APP_WEBHOOK_SECRET`                        | Verifies webhook deliveries                                                   |
 | `CRYPTO_KEY`                                       | Encrypts stored GitHub credentials. Required with the App ID and private key. |
 
+## Forgejo
+
+Optional. Set `FORGEJO_BASE_URL`, `FORGEJO_OAUTH_CLIENT_ID` and `FORGEJO_OAUTH_CLIENT_SECRET` together to enable Forgejo sign-in and repository access. `FORGEJO_WEBHOOK_SECRET` enables signed Forgejo webhooks when configured with the same secret on the Forgejo instance. See the [Forgejo guide](/docs/self-hosting/forgejo/) for OAuth callback and webhook setup.
+
+| Variable                                                 | Description                                                                         |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `FORGEJO_BASE_URL`                                       | Public HTTP(S) URL of the Forgejo instance, without credentials, query or fragment. |
+| `FORGEJO_OAUTH_CLIENT_ID`, `FORGEJO_OAUTH_CLIENT_SECRET` | OAuth2 application credentials for Forgejo sign-in.                                 |
+| `FORGEJO_WEBHOOK_SECRET`                                 | Secret used to verify Forgejo webhook deliveries.                                   |
+
 ## Other sign-in methods
 
 Optional. Collaborators without a GitHub account need at least one.

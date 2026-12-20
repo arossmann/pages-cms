@@ -6,8 +6,11 @@ import {
 } from '#/server/access/repository-identity'
 import { collaboratorKey } from '#/lib/collaborator-key'
 
-import { createGitHubApi, GitHubApiError } from '#/server/github/api'
-import { DEFAULT_REPOSITORY_SOURCE } from '#/server/repository/provider'
+import { createGitHubApi } from '#/server/github/api'
+import {
+  DEFAULT_REPOSITORY_SOURCE,
+  RepositoryProviderError,
+} from '#/server/repository/provider'
 import { createGitHubAppApi } from '#/server/github/app'
 import { decryptSecret, encryptSecret } from '#/server/auth/secret-crypto'
 import { readInstallationToken } from '#/server/github/installation-token-cache'
@@ -18,10 +21,20 @@ import { executeAtomic } from '#/server/db/core'
 import type { Database } from '#/server/db/client'
 import { createConfigurationReader } from '#/server/cache/configuration-read'
 import { createConfigurationStore } from '#/server/cache/configuration'
-import type { GitHubApi, GitHubApiFactory } from '#/server/github/api'
+import type { GitHubApiFactory } from '#/server/github/api'
+import type {
+  RepositoryApi,
+  RepositoryApiFactory,
+  RepositoryBinding,
+  RepositoryMetadata,
+  RepositorySource,
+} from '#/server/repository/provider'
 import type { RepositoryUser } from '#/server/repository/repositories'
 import type { RuntimeConfiguration } from '#/server/runtime-config'
-import type { GitHubAccountReader } from '#/server/auth/oauth-account'
+import type {
+  GitHubAccountReader,
+  OAuthAccountReader,
+} from '#/server/auth/oauth-account'
 import type { ConfigurationRow } from '#/server/cache/configuration'
 
 // Credential choice is a hint, never an authorization grant. Installation
@@ -45,7 +58,7 @@ function rememberCredential(key: string, source: 'user' | 'installation') {
 }
 
 // Secondary rate limits can arrive as a bare 403 without retry headers.
-function rateLimited(error: GitHubApiError) {
+function rateLimited(error: RepositoryProviderError) {
   return (
     Boolean(error.retryAfter) ||
     error.status === 429 ||
@@ -55,18 +68,25 @@ function rateLimited(error: GitHubApiError) {
 
 // Only a non-throttled 401/403/404 means this credential cannot reach the
 // repository; rate limits must surface instead of switching credentials.
-function lostAccess(error: unknown): error is GitHubApiError {
+function lostAccess(error: unknown): error is RepositoryProviderError {
   return (
-    error instanceof GitHubApiError &&
+    error instanceof RepositoryProviderError &&
     [401, 403, 404].includes(error.status) &&
     !rateLimited(error)
   )
 }
 
+type ProviderAccess = {
+  source: RepositorySource
+  apiFactory: RepositoryApiFactory
+  readAccount: OAuthAccountReader
+  installation: boolean
+}
+
 export interface RepositoryAccess {
   /** Metadata already verified during this request's direct-user admission. */
-  repository?: Awaited<ReturnType<GitHubApi['getRepository']>>
-  api: GitHubApi
+  repository?: RepositoryMetadata
+  api: RepositoryApi
   source?: string
   tokenSource: 'user' | 'installation'
   collaboratorKey?: string
@@ -88,6 +108,11 @@ export function createRepositoryAccessService(input: {
   githubApp: RuntimeConfiguration['githubApp']
   githubApiFactory?: GitHubApiFactory
   readGitHubAccount: GitHubAccountReader
+  forgejo?: {
+    source: string
+    apiFactory: RepositoryApiFactory
+    readAccount: OAuthAccountReader
+  }
   waitUntil?: (promise: Promise<unknown>) => void
 }) {
   const {
@@ -98,6 +123,28 @@ export function createRepositoryAccessService(input: {
       createGitHubApi(token, fetch, 15_000, 15_000, repository),
     readGitHubAccount,
   } = input
+  const githubProvider: ProviderAccess = {
+    source: DEFAULT_REPOSITORY_SOURCE,
+    apiFactory: githubApiFactory,
+    readAccount: readGitHubAccount,
+    installation: true,
+  }
+  const forgejoProvider: ProviderAccess | undefined = input.forgejo
+    ? {
+        source: input.forgejo.source,
+        apiFactory: input.forgejo.apiFactory,
+        readAccount: input.forgejo.readAccount,
+        installation: false,
+      }
+    : undefined
+  const providerFor = (source?: string): ProviderAccess => {
+    if (!source || source === DEFAULT_REPOSITORY_SOURCE) return githubProvider
+    if (forgejoProvider?.source === source) return forgejoProvider
+    throw new AccessDeniedError({
+      allowed: false,
+      reason: 'permission_denied',
+    })
+  }
   const resolutions = new Map<string, Promise<RepositoryAccess>>()
   const installationTokens = new Map<number, Promise<string>>()
   const configurationReader = createConfigurationReader()
@@ -165,6 +212,16 @@ export function createRepositoryAccessService(input: {
     return token
   }
 
+  function repositoryBinding(metadata: RepositoryMetadata): RepositoryBinding {
+    const id = Number(metadata.id)
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new Error('Invalid repository ID')
+    return {
+      id,
+      ...(metadata.nodeId ? { nodeId: metadata.nodeId } : {}),
+    }
+  }
+
   async function resolveWriter(
     token: string,
     owner: string,
@@ -172,10 +229,11 @@ export function createRepositoryAccessService(input: {
     expectedRepoId?: string,
     fresh = false,
     knownIdentity?: NonNullable<
-      Awaited<ReturnType<GitHubAccountReader>>
+      Awaited<ReturnType<OAuthAccountReader>>
     >['repositoryIdentity'],
+    provider: ProviderAccess = githubProvider,
   ): Promise<RepositoryAccess | undefined> {
-    const api = githubApiFactory(token)
+    const api = provider.apiFactory(token)
     try {
       const metadata = await api.getRepository(owner, repo, { fresh })
       if (
@@ -206,19 +264,16 @@ export function createRepositoryAccessService(input: {
             : observeRepositoryIdentity(
                 store,
                 { ...metadata, source: api.source },
-                { owner, repo },
+                { owner, repo, source: provider.source },
               ),
         ),
       )
       const applicationId = identities[0].id
       const cacheId = identities[stores.indexOf(cacheDatabase)].id
       return {
-        api: githubApiFactory(token, {
-          id: metadata.id,
-          nodeId: metadata.nodeId,
-        }),
+        api: provider.apiFactory(token, repositoryBinding(metadata)),
         repository: metadata,
-        source: DEFAULT_REPOSITORY_SOURCE,
+        source: provider.source,
         tokenSource: 'user',
         identity: {
           applicationId,
@@ -245,8 +300,10 @@ export function createRepositoryAccessService(input: {
     expectedRepoId?: string,
     fresh = false,
     branch?: string,
+    repositorySource?: string,
   ): Promise<RepositoryAccess> {
-    const account = await readGitHubAccount(user.id, {
+    const provider = providerFor(repositorySource)
+    const account = await provider.readAccount(user.id, {
       owner,
       repo,
       ...(cacheDatabase === database && branch && { branch }),
@@ -259,19 +316,31 @@ export function createRepositoryAccessService(input: {
         expectedRepoId,
         fresh,
         account.repositoryIdentity,
+        provider,
       )
       if (admission) {
         rememberCredential(
           await credentialKey(
             account.accessToken,
             admission.identity?.applicationId ??
-              (await ensureRepositoryIdentity(database, { owner, repo })).id,
+              (
+                await ensureRepositoryIdentity(database, {
+                  owner,
+                  repo,
+                  source: provider.source,
+                })
+              ).id,
           ),
           'user',
         )
         return admission
       }
     }
+    if (!provider.installation)
+      throw new AccessDeniedError({
+        allowed: false,
+        reason: 'permission_denied',
+      })
 
     const admission = await resolveInstallation(
       user,
@@ -503,10 +572,7 @@ export function createRepositoryAccessService(input: {
     }
     return {
       api: collaboratorApi(
-        githubApiFactory(token, {
-          id: repository.id,
-          nodeId: repository.nodeId,
-        }),
+        githubApiFactory(token, repositoryBinding(repository)),
       ),
       repository,
       identity: {
@@ -565,11 +631,19 @@ export function createRepositoryAccessService(input: {
     user: RepositoryUser,
     owner: string,
     repo: string,
+    repositorySource?: string,
   ) {
-    const byAddress = mutations.get(mutationKey(user, [owner, repo]))
+    const provider = providerFor(repositorySource)
+    const byAddress = mutations.get(
+      mutationKey(user, [provider.source, owner, repo]),
+    )
     if (byAddress || !mutations.size) return byAddress
     // Looking for an active mutation must not create rows for an unadmitted read.
-    const identity = await findRepositoryIdentity(database, { owner, repo })
+    const identity = await findRepositoryIdentity(database, {
+      owner,
+      repo,
+      source: provider.source,
+    })
     return identity ? mutations.get(mutationKey(user, identity.id)) : undefined
   }
 
@@ -578,11 +652,17 @@ export function createRepositoryAccessService(input: {
     owner: string,
     repo: string,
     branch: string | undefined,
-    account: Awaited<ReturnType<GitHubAccountReader>>,
+    account: Awaited<ReturnType<OAuthAccountReader>>,
     identity: { id: number; externalId: string | null } | null,
     expectedRepoId?: string,
+    provider: ProviderAccess = githubProvider,
   ): Promise<{ admission: RepositoryAccess; token?: string }> {
-    if (!account?.accessToken)
+    if (!account?.accessToken) {
+      if (!provider.installation)
+        throw new AccessDeniedError({
+          allowed: false,
+          reason: 'permission_denied',
+        })
       return {
         admission: await resolveInstallation(
           user,
@@ -593,12 +673,13 @@ export function createRepositoryAccessService(input: {
           branch,
         ),
       }
+    }
     // Choices are only remembered after admission, which records the identity.
     const choiceKey = identity
       ? await credentialKey(account.accessToken, identity.id)
       : undefined
     const choice = choiceKey ? credentialChoices.get(choiceKey) : undefined
-    if (choice === 'installation') {
+    if (choice === 'installation' && provider.installation) {
       try {
         return {
           admission: await resolveInstallation(
@@ -616,8 +697,8 @@ export function createRepositoryAccessService(input: {
         if (choiceKey) credentialChoices.delete(choiceKey)
       }
     }
-    // External providers and hosted quotas rely on this boundary; GitHub's
-    // enforcement of repository file writes cannot protect those operations.
+    // External providers and hosted quotas rely on this boundary; provider
+    // enforcement of repository file writes cannot protect other operations.
     const admission = await resolveWriter(
       account.accessToken,
       owner,
@@ -625,19 +706,24 @@ export function createRepositoryAccessService(input: {
       expectedRepoId ?? identity?.externalId ?? undefined,
       true,
       account.repositoryIdentity,
+      provider,
     )
-    return admission
-      ? { admission, token: account.accessToken }
-      : {
-          admission: await resolveInstallation(
-            user,
-            owner,
-            repo,
-            expectedRepoId,
-            true,
-            branch,
-          ),
-        }
+    if (admission) return { admission, token: account.accessToken }
+    if (!provider.installation)
+      throw new AccessDeniedError({
+        allowed: false,
+        reason: 'permission_denied',
+      })
+    return {
+      admission: await resolveInstallation(
+        user,
+        owner,
+        repo,
+        expectedRepoId,
+        true,
+        branch,
+      ),
+    }
   }
 
   return {
@@ -654,15 +740,17 @@ export function createRepositoryAccessService(input: {
         repo: string
         branch: string
         repoId?: string
+        repositorySource?: string
       },
       _kind: 'single' | 'multi',
       operation: () => Promise<T>,
     ): Promise<T> {
       configurationReader.clear()
       const { owner, repo } = repository
+      const provider = providerFor(repository.repositorySource)
       // The join only supplies a candidate. resolveWriter still checks fresh
-      // GitHub permissions and compares the owner, repository and provider IDs.
-      const account = await readGitHubAccount(
+      // provider permissions and compares owner, repository and provider IDs.
+      const account = await provider.readAccount(
         user.id,
         cacheDatabase === database
           ? { owner, repo, branch: repository.branch }
@@ -670,7 +758,11 @@ export function createRepositoryAccessService(input: {
       )
       const identity =
         account?.repositoryIdentity ??
-        (await findRepositoryIdentity(database, { owner, repo }))
+        (await findRepositoryIdentity(database, {
+          owner,
+          repo,
+          source: provider.source,
+        }))
       const keys: string[] = []
       const claim = (...scopes: (number | string[])[]) => {
         const added = scopes
@@ -691,7 +783,10 @@ export function createRepositoryAccessService(input: {
         for (const key of keys) mutations.set(key, binding)
       }
       try {
-        claim([owner, repo], ...(identity ? [identity.id] : []))
+        claim(
+          [provider.source, owner, repo],
+          ...(identity ? [identity.id] : []),
+        )
         const { admission } = await directAdmission(
           user,
           owner,
@@ -700,6 +795,7 @@ export function createRepositoryAccessService(input: {
           account,
           identity,
           repository.repoId,
+          provider,
         )
         current = admission
         if (admission.identity) claim(admission.identity.applicationId)
@@ -728,8 +824,9 @@ export function createRepositoryAccessService(input: {
       repo: string,
       branch?: string,
       repoId?: string,
+      repositorySource?: string,
     ) {
-      const mutation = await findMutation(user, owner, repo)
+      const mutation = await findMutation(user, owner, repo, repositorySource)
       if (mutation) {
         if (repoId !== undefined && mutation.repoId !== repoId)
           throw new Error(
@@ -741,12 +838,21 @@ export function createRepositoryAccessService(input: {
         user.id,
         user.email.toLowerCase(),
         String(user.emailVerified === true),
+        providerFor(repositorySource).source,
         owner.toLowerCase(),
         repo.toLowerCase(),
       ].join('\0')
       let resolution = resolutions.get(key)
       if (!resolution) {
-        resolution = resolveUncached(user, owner, repo, repoId, false, branch)
+        resolution = resolveUncached(
+          user,
+          owner,
+          repo,
+          repoId,
+          false,
+          branch,
+          ...(repositorySource ? [repositorySource] : []),
+        )
         resolutions.set(key, resolution)
         void resolution.catch(() => resolutions.delete(key))
       }

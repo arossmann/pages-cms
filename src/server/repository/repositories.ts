@@ -1,6 +1,10 @@
 import { configurationStoreFor } from '#/server/cache/configuration-access'
 import { UserError } from '#/server/http'
-import type { GitHubAccountReader } from '#/server/auth/oauth-account'
+import type {
+  GitHubAccountReader,
+  OAuthAccountReader,
+} from '#/server/auth/oauth-account'
+import type { ForgejoApi } from '#/server/forgejo/api'
 import {
   admittedConfigurationScope,
   InvalidConfigurationError,
@@ -10,6 +14,10 @@ import { all } from '#/server/db/sql'
 import { activeCollaboratorMatch } from '#/server/collaborators/membership-match'
 
 import { createGitHubApi } from '#/server/github/api'
+import {
+  DEFAULT_REPOSITORY_SOURCE,
+  repositoryBranchExists,
+} from '#/server/repository/provider'
 import { recordRepositoryOpened } from './activity'
 import { logServerEvent, serverErrorDetails } from '../http'
 
@@ -32,10 +40,13 @@ export interface RepositoryAccount {
   login: string
   type: 'user' | 'org'
   repositorySelection: 'all' | 'selected'
-  installationId: number
+  installationId?: number
+  source?: string
   collaboratorOnly?: true
   canCreateRepositories?: boolean
 }
+
+export type RepositoryListItem = GitHubRepository & { source?: string }
 
 export interface RepositorySummary {
   id?: number
@@ -44,20 +55,21 @@ export interface RepositorySummary {
   private: boolean
   defaultBranch: string | null
   updatedAt: string | null
+  source?: string
 }
 
 function accountKey(
-  account: Pick<RepositoryAccount, 'login' | 'installationId'>,
+  account: Pick<RepositoryAccount, 'login' | 'installationId' | 'source'>,
 ) {
-  return `${account.login.toLowerCase()}::${account.installationId}`
+  return `${account.source ?? DEFAULT_REPOSITORY_SOURCE}::${account.login.toLowerCase()}::${account.installationId ?? 'direct'}`
 }
 
 function repositoryKey(
-  repository: Pick<RepositorySummary, 'owner' | 'repo' | 'id'>,
+  repository: Pick<RepositorySummary, 'owner' | 'repo' | 'id' | 'source'>,
 ) {
   return repository.id === undefined
     ? `${repository.owner.toLowerCase()}::${repository.repo.toLowerCase()}`
-    : `github.com:${repository.id}`
+    : `${repository.source ?? DEFAULT_REPOSITORY_SOURCE}:${repository.id}`
 }
 
 export function mergeRepositoryAccounts(
@@ -85,7 +97,7 @@ export function mergeRepositoryAccounts(
 }
 
 export function mergeRepositoryRepositories(
-  githubRepositories: readonly GitHubRepository[],
+  githubRepositories: readonly RepositoryListItem[],
   collaboratorRepositories: readonly RepositorySummary[],
 ): RepositorySummary[] {
   const repositories = new Map<string, RepositorySummary>()
@@ -98,6 +110,7 @@ export function mergeRepositoryRepositories(
       private: repository.private,
       defaultBranch: repository.defaultBranch,
       updatedAt: repository.updatedAt,
+      ...(repository.source ? { source: repository.source } : {}),
     }
     repositories.set(repositoryKey(repositoryItem), repositoryItem)
   }
@@ -112,6 +125,12 @@ export function mergeRepositoryRepositories(
   })
 }
 
+type ForgejoServiceProvider = {
+  source: string
+  apiFactory: (token: string) => ForgejoApi
+  readAccount: OAuthAccountReader
+}
+
 export function createRepositoryService(
   database: Database,
   cacheDatabase: Database,
@@ -119,6 +138,7 @@ export function createRepositoryService(
   readGitHubAccount: GitHubAccountReader,
   githubApiFactory: GitHubApiFactory = (token) => createGitHubApi(token),
   waitUntil?: (promise: Promise<unknown>) => void,
+  forgejo?: ForgejoServiceProvider,
 ) {
   async function getGitHubInstallations(userId: string) {
     const account = await readGitHubAccount(userId)
@@ -150,9 +170,26 @@ export function createRepositoryService(
           collaboratorOnly: true,
         }),
       )
+      const forgejoAccount = forgejo
+        ? await forgejo.readAccount(user.id)
+        : undefined
+      const forgejoApi = forgejoAccount?.accessToken
+        ? forgejo!.apiFactory(forgejoAccount.accessToken)
+        : undefined
+      const forgejoAccounts: RepositoryAccount[] = forgejoApi
+        ? (await forgejoApi.listAccounts()).map((account) => ({
+            ...account,
+            repositorySelection: 'all' as const,
+            source: forgejo!.source,
+          }))
+        : []
       return {
-        accounts: mergeRepositoryAccounts(installations, collaboratorAccounts),
+        accounts: mergeRepositoryAccounts(installations, [
+          ...collaboratorAccounts,
+          ...forgejoAccounts,
+        ]),
         githubAccountId,
+        ...(forgejo ? { forgejoAccountId: forgejoAccount?.id ?? null } : {}),
       }
     },
 
@@ -161,6 +198,19 @@ export function createRepositoryService(
       account: RepositoryAccount,
       keyword: string,
     ): Promise<RepositorySummary[]> {
+      if (account.source && account.source !== DEFAULT_REPOSITORY_SOURCE) {
+        if (!forgejo || account.source !== forgejo.source) return []
+        const forgejoAccount = await forgejo.readAccount(user.id)
+        if (!forgejoAccount?.accessToken) return []
+        const repositories = await forgejo
+          .apiFactory(forgejoAccount.accessToken)
+          .listRepositories({
+            owner: account.login,
+            type: account.type,
+            keyword,
+          })
+        return mergeRepositoryRepositories(repositories, [])
+      }
       const { sql, args } = activeCollaboratorMatch(user)
       const [githubAccount, collaboratorRows] = await Promise.all([
         account.collaboratorOnly ? null : readGitHubAccount(user.id),
@@ -253,13 +303,21 @@ export function createRepositoryService(
       repo: string,
       branch?: string,
       repoId?: string,
+      repositorySource?: string,
     ) {
       const {
         api,
         tokenSource,
         repository: admittedRepository,
         identity: admittedIdentity,
-      } = await repositoryAccess.resolve(user, owner, repo, branch, repoId)
+      } = await repositoryAccess.resolve(
+        user,
+        owner,
+        repo,
+        branch,
+        repoId,
+        ...(repositorySource ? [repositorySource] : []),
+      )
       const repositoryPromise = admittedRepository
         ? Promise.resolve(admittedRepository)
         : api.getRepository(owner, repo)
@@ -293,7 +351,7 @@ export function createRepositoryService(
         repositoryPromise,
         !branch || branch === admittedRepository?.defaultBranch
           ? Promise.resolve(true)
-          : api.branchExists(owner, repo, branch),
+          : repositoryBranchExists(api, owner, repo, branch),
         configurationPromise,
       ])
       // Direct admission already observed this metadata in both stores.

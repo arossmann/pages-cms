@@ -23,7 +23,12 @@ import type { ContentOperations } from '#/lib/content-operations'
 import type { AccessRequest } from '#/server/access/policy'
 import type { ServiceContext, ServiceUser } from '#/server/services/context'
 
-type Repository = { owner: string; repo: string; repoId?: string }
+type Repository = {
+  owner: string
+  repo: string
+  repoId?: string
+  repositorySource?: string
+}
 type EntryInput = Repository & { branch: string; name: string; path: string }
 type Move = { path: string; newPath: string; sha: string; revision?: string }
 
@@ -68,7 +73,12 @@ export async function readCollection(
       principal: await principal(services, user, data),
       tenant: repositoryTenant(data),
       target: {
-        repository: { owner: data.owner, repo: data.repo, repoId: data.repoId },
+        repository: {
+          owner: data.owner,
+          repo: data.repo,
+          repoId: data.repoId,
+          repositorySource: data.repositorySource,
+        },
         branch: data.branch,
         collection: data.name,
         ...(data.path ? { path: data.path } : {}),
@@ -322,6 +332,8 @@ export async function saveFixedFile(
       repo: data.repo,
       branch: data.branch,
       name: data.name,
+      repoId: data.repoId,
+      repositorySource: data.repositorySource,
     }),
   )
   const {
@@ -334,6 +346,7 @@ export async function saveFixedFile(
     data.repo,
     data.branch,
     data.repoId,
+    ...(data.repositorySource ? [data.repositorySource] : []),
   )
   const configuration = await services.repositoryAccess.configurationStore.get(
     api,

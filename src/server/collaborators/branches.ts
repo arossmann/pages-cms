@@ -1,11 +1,17 @@
 import { repositoryAdmissionPrincipal } from '#/server/access/repository-policy'
+import { repositoryBranchExists } from '#/server/repository/provider'
 import type { RequestServices } from '#/server/context'
 import type { RepositoryUser } from '../repository/repositories'
 
 export async function collaboratorBranches(
   services: Pick<RequestServices, 'repositoryAccess' | 'access'>,
   user: RepositoryUser,
-  repository: { owner: string; repo: string; repoId?: string },
+  repository: {
+    owner: string
+    repo: string
+    repoId?: string
+    repositorySource?: string
+  },
   requested?: string,
   firstOnly = false,
 ) {
@@ -15,6 +21,7 @@ export async function collaboratorBranches(
     repository.repo,
     undefined,
     repository.repoId,
+    ...(repository.repositorySource ? [repository.repositorySource] : []),
   )
   const permitted = async (candidates: string[]) => {
     if (!candidates.length) return []
@@ -44,7 +51,8 @@ export async function collaboratorBranches(
     requested &&
     (await permitted([requested])).length &&
     (requested === admission.repository?.defaultBranch ||
-      (await admission.api.branchExists(
+      (await repositoryBranchExists(
+        admission.api,
         repository.owner,
         repository.repo,
         requested,

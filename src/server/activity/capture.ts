@@ -15,6 +15,7 @@ import {
   findRepositoryIdentityByExternalId,
 } from '#/server/access/repository-identity'
 import { logServerEvent, serverErrorDetails } from '#/server/http'
+import { DEFAULT_REPOSITORY_SOURCE } from '#/server/repository/provider'
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -59,8 +60,15 @@ export async function captureActivity(
         ])
   const commitSha = string(value.commitSha) ?? string(value.revision)
   const timestamp = string(value.commitTimestamp)
+  const source =
+    repository.repositorySource ??
+    (request.principal.type === 'anonymous'
+      ? undefined
+      : request.principal.repositoryIdentity?.source) ??
+    DEFAULT_REPOSITORY_SOURCE
   const event: ActivityEvent = {
     repositoryId: scope.repositoryId,
+    source,
     owner: repository.owner,
     repo: repository.repo,
     branch,
@@ -95,7 +103,7 @@ export async function captureActivity(
           repository.owner,
           repository.repo,
           branch,
-          undefined,
+          source,
           scope.cacheRepositoryId,
         )
   const preferred = request.target.media

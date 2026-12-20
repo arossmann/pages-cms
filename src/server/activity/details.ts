@@ -83,6 +83,7 @@ export async function activityTitles(
     repo: string
     branch: string
     repositoryId?: number
+    repositorySource?: string
   },
   items: ActivityItem[],
 ) {
@@ -99,10 +100,12 @@ export async function activityTitles(
         ),
       ]
     : []
+  const repositorySource =
+    coordinates.repositorySource ?? DEFAULT_REPOSITORY_SOURCE
   const identity =
     coordinates.repositoryId === undefined
       ? repositoryAddressQuery(
-          DEFAULT_REPOSITORY_SOURCE,
+          repositorySource,
           coordinates.owner,
           coordinates.repo,
         ).sql
@@ -110,7 +113,7 @@ export async function activityTitles(
   const identityArgs =
     coordinates.repositoryId === undefined
       ? repositoryAddressQuery(
-          DEFAULT_REPOSITORY_SOURCE,
+          repositorySource,
           coordinates.owner,
           coordinates.repo,
         ).args
@@ -119,12 +122,7 @@ export async function activityTitles(
     ? await all<Pick<typeof cacheFileTable.$inferSelect, 'path' | 'content'>>(
         database,
         `SELECT path, content FROM cache_file WHERE source = ? AND repository_id = ${identity} AND branch = ? AND context = 'collection' AND type = 'file' AND path IN (${paths.map(() => '?').join(', ')})`,
-        [
-          DEFAULT_REPOSITORY_SOURCE,
-          ...identityArgs,
-          coordinates.branch,
-          ...paths,
-        ],
+        [repositorySource, ...identityArgs, coordinates.branch, ...paths],
       )
     : []
   const contents = new Map(files.map((file) => [file.path, file.content]))

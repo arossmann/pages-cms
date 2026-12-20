@@ -19,6 +19,7 @@ export function coordinates(input: unknown) {
       owner: value.owner,
       repo: value.repo,
       repoId: value.repoId,
+      repositorySource: value.repositorySource,
     }),
     branch: value.branch,
   }

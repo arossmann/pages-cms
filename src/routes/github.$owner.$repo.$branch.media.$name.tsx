@@ -47,7 +47,10 @@ export const Route = createFileRoute(
   head: ({ params, match, matches }) => {
     const { i18n, queryClient } = matches[0].context
     const configuration = queryClient.getQueryData(
-      repositoryQueryOptions(params).queryKey,
+      repositoryQueryOptions({
+        ...params,
+        ...matches[0].context.repositoryIdentity,
+      }).queryKey,
     )?.configuration?.object
     const media = configuration
       ? findMediaSchema(configuration, params.name)

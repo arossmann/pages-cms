@@ -12,6 +12,8 @@ it.each([
   [503, { code: 'operation_error', message: 'Service unavailable' }, true],
   [503, { code: 'github_refresh_failed' }, false],
   [403, { code: 'github_reconnect_required' }, false],
+  [503, { code: 'forgejo_refresh_failed' }, false],
+  [403, { code: 'forgejo_reconnect_required' }, false],
   [401, null, false],
   [429, null, false],
 ] as const)('limits retries for a %i response', async (status, body, retry) => {

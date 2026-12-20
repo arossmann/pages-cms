@@ -139,6 +139,8 @@
       "items": [
         "self-hosting/index",
         "self-hosting/node",
+        "self-hosting/docker",
+        "self-hosting/forgejo",
         "self-hosting/cloudflare",
         "self-hosting/vercel",
         "self-hosting/netlify",

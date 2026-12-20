@@ -21,10 +21,12 @@ type CacheInput = {
   repo: string
   branch: string
   repoId?: string
+  repositorySource?: string
 }
 
 async function cacheContext(input: CacheInput, requireOptIn = true) {
-  if (!input.user.githubUsername) {
+  const source = input.repositorySource ?? DEFAULT_REPOSITORY_SOURCE
+  if (source === DEFAULT_REPOSITORY_SOURCE && !input.user.githubUsername) {
     throw new UserError('Only GitHub users can manage the cache')
   }
   const {
@@ -41,6 +43,7 @@ async function cacheContext(input: CacheInput, requireOptIn = true) {
     : await findRepositoryIdentityByExternalId(
         input.database,
         String(repository.id),
+        source,
       )
   if (!identity)
     throw new UserError(
@@ -66,11 +69,12 @@ async function cacheContext(input: CacheInput, requireOptIn = true) {
   return {
     configurationStore,
     repositoryId: identity.id,
+    source,
   }
 }
 
 export async function loadCacheStatus(input: CacheInput) {
-  const { repositoryId } = await cacheContext(input)
+  const { repositoryId, source } = await cacheContext(input)
   const row = await first<{
     fileCount: number
     directoryCount: number
@@ -81,13 +85,13 @@ export async function loadCacheStatus(input: CacheInput) {
     input.database,
     `SELECT (SELECT count(*) FROM cache_file WHERE source = ? AND repository_id = ? AND branch = ?) AS fileCount, (SELECT count(*) FROM cache_file_meta WHERE source = ? AND repository_id = ? AND branch = ?) AS directoryCount, c.sha, c.version, c.last_checked_at AS lastCheckedAt FROM (SELECT 1) LEFT JOIN config c ON c.source = ? AND c.repository_id = ? AND c.branch = ?`,
     [
-      DEFAULT_REPOSITORY_SOURCE,
+      source,
       repositoryId,
       input.branch,
-      DEFAULT_REPOSITORY_SOURCE,
+      source,
       repositoryId,
       input.branch,
-      DEFAULT_REPOSITORY_SOURCE,
+      source,
       repositoryId,
       input.branch,
     ],
@@ -109,7 +113,7 @@ export async function loadCacheStatus(input: CacheInput) {
 export type CacheAction = 'clear-content' | 'clear-configuration' | 'clear-all'
 
 export async function manageCache(input: CacheInput & { action: CacheAction }) {
-  const { configurationStore, repositoryId } = await cacheContext(
+  const { configurationStore, repositoryId, source } = await cacheContext(
     input,
     input.action !== 'clear-configuration',
   )
@@ -119,7 +123,7 @@ export async function manageCache(input: CacheInput & { action: CacheAction }) {
       input.owner,
       input.repo,
       input.branch,
-      DEFAULT_REPOSITORY_SOURCE,
+      source,
       repositoryId,
     )
   }
@@ -128,7 +132,7 @@ export async function manageCache(input: CacheInput & { action: CacheAction }) {
       input.owner,
       input.repo,
       input.branch,
-      DEFAULT_REPOSITORY_SOURCE,
+      source,
       repositoryId,
     )
   }
@@ -143,7 +147,7 @@ export async function manageCache(input: CacheInput & { action: CacheAction }) {
 export async function loadCacheFiles(
   input: CacheInput & { page: number; search?: string },
 ) {
-  const { repositoryId } = await cacheContext(input)
+  const { repositoryId, source } = await cacheContext(input)
   const rows = await all<{
     path: string
     context: string
@@ -154,7 +158,7 @@ export async function loadCacheFiles(
     input.database,
     `SELECT path, context, type, sha, commit_sha AS commitSha FROM cache_file WHERE source = ? AND repository_id = ? AND branch = ? ${input.search ? 'AND instr(lower(path), ?) > 0' : ''} ORDER BY path ASC, id ASC LIMIT 11 OFFSET ?`,
     [
-      DEFAULT_REPOSITORY_SOURCE,
+      source,
       repositoryId,
       input.branch,
       ...(input.search ? [input.search.toLowerCase()] : []),

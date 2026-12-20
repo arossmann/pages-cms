@@ -16,7 +16,9 @@ import { repositoryQueryOptions } from '#/client/queries/repository'
 
 export const Route = createFileRoute('/github/$owner/$repo/$branch/')({
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(repositoryQueryOptions(params)),
+    context.queryClient.ensureQueryData(
+      repositoryQueryOptions({ ...params, ...context.repositoryIdentity }),
+    ),
   pendingMs: 120,
   pendingComponent: OverviewSkeleton,
   notFoundComponent: RepositoryNotFound,

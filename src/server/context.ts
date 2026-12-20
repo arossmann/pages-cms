@@ -7,7 +7,10 @@ import { createAccessPolicyGateway } from '#/server/access/policy'
 import { withActivityCapture } from '#/server/activity/capture'
 import { createPagesCmsAuth } from '#/server/auth/index'
 import { configureCachePolicy, parseCachePolicy } from '#/server/cache/policy'
-import { createGitHubApi } from '#/server/github/api'
+import { createGitHubProvider } from '#/server/github/provider'
+import { createForgejoProvider } from '#/server/forgejo/provider'
+import { createForgejoAccountReader } from '#/server/forgejo/account'
+import { createRepositoryProviderRegistry } from '#/server/repository/registry'
 import { createRepositoryService } from '#/server/repository/repositories'
 import { createRepositoryAccessService } from '#/server/access/repository'
 import { logServerEvent, serverErrorDetails } from '#/server/http'
@@ -69,7 +72,10 @@ function cachedAuth(
       current.github?.clientId === configuration.github?.clientId &&
       current.github?.clientSecret === configuration.github?.clientSecret &&
       current.google?.clientId === configuration.google?.clientId &&
-      current.google?.clientSecret === configuration.google?.clientSecret,
+      current.google?.clientSecret === configuration.google?.clientSecret &&
+      current.forgejo?.baseUrl === configuration.forgejo?.baseUrl &&
+      current.forgejo?.clientId === configuration.forgejo?.clientId &&
+      current.forgejo?.clientSecret === configuration.forgejo?.clientSecret,
   )
   if (cached) {
     if (cached.pendingUntil === undefined || Date.now() < cached.pendingUntil)
@@ -139,16 +145,19 @@ export function createRequestServices(
   const cacheSettings =
     dependencies.cacheSettings ?? parseCachePolicy(environment)
   configureCachePolicy(cacheDatabase, cacheSettings)
+  const githubProvider = createGitHubProvider({
+    repositoryTtlMs: cacheSettings.repositoryMs,
+    branchHeadTtlMs: cacheSettings.branchHeadMs,
+  })
   const githubApiFactory =
-    dependencies.githubApiFactory ??
-    ((token: string, repository?: { id: number; nodeId?: string }) =>
-      createGitHubApi(
-        token,
-        fetch,
-        cacheSettings.repositoryMs,
-        cacheSettings.branchHeadMs,
-        repository,
-      ))
+    dependencies.githubApiFactory ?? githubProvider.createApi
+  const forgejoProvider = configuration.forgejo
+    ? createForgejoProvider({ baseUrl: configuration.forgejo.baseUrl })
+    : undefined
+  const repositoryProviders = createRepositoryProviderRegistry([
+    githubProvider,
+    ...(forgejoProvider ? [forgejoProvider] : []),
+  ])
   const emailProvider = deploymentServices.emailProvider
   const mediaProviderResolver = deploymentServices.mediaProviderResolver
   let requestAuth: PagesCmsAuth | undefined = dependencies.auth
@@ -169,17 +178,36 @@ export function createRequestServices(
         }),
       dependencies.keepAuthAlive,
     ))
+  const refreshOAuthToken = (account: { userId: string; accountId: string }) =>
+    getAuth().api.getAccessToken({ body: account })
   const readGitHubAccount = createGitHubAccountReader(
     database,
     authConfiguration.secret,
-    (account) => getAuth().api.getAccessToken({ body: account }),
+    refreshOAuthToken,
   )
+  const readForgejoAccount = forgejoProvider
+    ? createForgejoAccountReader(
+        database,
+        authConfiguration.secret,
+        forgejoProvider.source,
+        refreshOAuthToken,
+      )
+    : undefined
   const repositoryAccess = createRepositoryAccessService({
     database,
     cacheDatabase,
     githubApp: configuration.githubApp,
     githubApiFactory,
     readGitHubAccount,
+    ...(forgejoProvider && readForgejoAccount
+      ? {
+          forgejo: {
+            source: forgejoProvider.source,
+            apiFactory: forgejoProvider.createApi,
+            readAccount: readForgejoAccount,
+          },
+        }
+      : {}),
     waitUntil: dependencies.waitUntil,
   })
   const access = withActivityCapture(
@@ -203,6 +231,13 @@ export function createRequestServices(
     readGitHubAccount,
     githubApiFactory,
     dependencies.waitUntil,
+    forgejoProvider && readForgejoAccount
+      ? {
+          source: forgejoProvider.source,
+          apiFactory: forgejoProvider.createApi,
+          readAccount: readForgejoAccount,
+        }
+      : undefined,
   )
   // GitHub profiles are synchronized when a session is created, not on reads.
   const getSession = createSessionReader(async () => {
@@ -262,6 +297,8 @@ export function createRequestServices(
     getSession,
     refreshSession,
     waitUntil: dependencies.waitUntil,
+    repositoryProviders,
+    repositoryApiFactory: repositoryProviders.create,
     githubApiFactory,
     installationLookup: dependencies.installationLookup,
     mediaProviderResolver,

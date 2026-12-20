@@ -51,6 +51,7 @@ export async function handlePluginRequest(
               owner: params.get('owner') ?? '',
               repo: params.get('repo') ?? '',
               repoId: params.get('repoId') ?? undefined,
+              repositorySource: params.get('repositorySource') ?? undefined,
             }),
             branch: branchName(params.get('branch') ?? ''),
           }

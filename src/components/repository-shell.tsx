@@ -126,6 +126,10 @@ interface RepositoryShellProps {
   user: CurrentUser
 }
 
+function repositorySearch(source?: string) {
+  return source && source !== 'github.com' ? { repositorySource: source } : {}
+}
+
 export function RepositoryShell({
   children,
   owner,
@@ -358,6 +362,7 @@ function RepositorySidebar({
                 <Link
                   to="/github/$owner/$repo/$branch"
                   params={{ owner, repo, branch }}
+                  search={repositorySearch(coordinates.repositorySource)}
                 >
                   <HugeiconsIcon aria-hidden="true" icon={LayoutDashboard} />
                   <span>
@@ -457,7 +462,13 @@ function RepositorySidebar({
                               `/github/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${item.page}`
                             }
                           >
-                            <Link to={item.to} params={{ owner, repo, branch }}>
+                            <Link
+                              to={item.to}
+                              params={{ owner, repo, branch }}
+                              search={repositorySearch(
+                                coordinates.repositorySource,
+                              )}
+                            >
                               <HugeiconsIcon
                                 aria-hidden="true"
                                 icon={item.icon}
@@ -506,6 +517,9 @@ function RepositorySidebar({
                                   branch,
                                   page: path,
                                 }}
+                                search={repositorySearch(
+                                  coordinates.repositorySource,
+                                )}
                               >
                                 {page.icon ? (
                                   <page.icon />
@@ -697,6 +711,7 @@ function RepositorySwitcher({
                     <Link
                       to="/github/$owner/$repo/$branch"
                       params={{ owner, repo, branch: value }}
+                      search={repositorySearch(coordinates.repositorySource)}
                       onClick={closeSwitcher}
                     >
                       <span className="truncate">{value}</span>
@@ -753,6 +768,9 @@ function RepositorySwitcher({
                     <Link
                       params={project}
                       to="/github/$owner/$repo/$branch"
+                      search={repositorySearch(
+                        project.repositorySource ?? project.source,
+                      )}
                       onClick={closeSwitcher}
                     >
                       <img
@@ -842,6 +860,7 @@ function NavigationNode({
   pathname: string
   repo: string
 }) {
+  const coordinates = useRepositoryCoordinates({ owner, repo, branch })
   if (node.type === 'group') {
     const active = node.items.some((item) =>
       hasActiveNode(item, pathname, owner, repo, branch),
@@ -913,6 +932,7 @@ function NavigationNode({
   const content = (
     <Link
       params={{ owner, repo, branch, name: node.name }}
+      search={repositorySearch(coordinates.repositorySource)}
       to={
         node.type === 'collection'
           ? '/github/$owner/$repo/$branch/collection/$name'

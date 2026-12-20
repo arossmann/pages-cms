@@ -48,6 +48,8 @@ export function getEntryRenamePlan(
     sha: data.sha,
   })
   if (data.repoId) params.set('repoId', data.repoId)
+  if (data.repositorySource)
+    params.set('repositorySource', data.repositorySource)
   if (data.filename !== undefined) params.set('filename', data.filename)
   if (data.newPath !== undefined) params.set('newPath', data.newPath)
   return readApi(`/api/entries/rename-plan?${params}`)

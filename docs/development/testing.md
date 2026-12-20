@@ -53,7 +53,7 @@ The dry run builds and bundles the Worker without uploading it. `pnpm build` use
 
 ## CI and external acceptance
 
-GitHub Actions runs CI on pushes to `main` that change files outside `docs/development/` and `.github/workflows/release.yml`. You can also run CI manually. A tagged release with no verified package artifacts still runs the full checks.
+GitHub Actions runs CI on pushes to `main` that change files outside `docs/development/` and `.github/workflows/release.yml`. On `main`, CI builds and publishes the container image after validation and packaging. Pull requests that change the container files build and smoke-test the image without pushing it. You can also run CI manually. A tagged release with no verified package artifacts still runs the full checks.
 
 The browser suite runs in three shards, and the media request-count tests run against the production build in a separate job. Jobs that need Chromium retry its installation once if setup fails.
 

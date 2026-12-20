@@ -1,4 +1,7 @@
-import { rememberRepositoryIdentity } from '#/lib/repository-identity'
+import {
+  rememberRepositoryIdentity,
+  repositoryRequest,
+} from '#/lib/repository-identity'
 import { queryOptions } from '@tanstack/react-query'
 
 import { readActions } from '#/client/api/actions'
@@ -11,6 +14,7 @@ import { queryKeys, queryTimes } from './keys'
 interface RepositoryRef {
   repoId?: string
   source?: string
+  repositorySource?: string
   owner: string
   repo: string
 }
@@ -43,10 +47,11 @@ export function repositoryQueryOptions(
   return queryOptions({
     queryKey,
     queryFn: async () => {
-      const repositoryData = await readRepositoryData(input)
+      const request = repositoryRequest(input)
+      const repositoryData = await readRepositoryData(request)
       rememberRepositoryIdentity(
         { ...repositoryData.repository, source: repositoryData.source },
-        input,
+        request,
       )
       return repositoryData
     },
